@@ -2,6 +2,17 @@
 
 Start with the [handoff check](README.md#check-the-handoff). GitHub reviews one behavior at a time. Keep the implementation, tests and documentation together. Git clients work directly. For jj, use a colocated checkout and a short-lived bookmark per PR.
 
+## Test a behavior change first
+
+Use the [engineering task form](https://github.com/jasgcode/cosi/issues/new?template=engineering-task.yml) or describe the same cases in the task. A separate issue is optional.
+
+1. Agree on an allowed case, a forbidden case and the observable result. For example, B can take ownership after confirmed retirement and stays blocked if the report is lost.
+2. Write the smallest test or model check that distinguishes those outcomes. Run it before implementing the change. Confirm it fails for the expected reason. Fix setup errors separately.
+3. Implement the change while keeping the agreed expectations fixed. If a requirement turns out to be wrong, surface it for review before changing the test. For an existing guarantee, demonstrate that the check catches a deliberate fault in a scratch copy.
+4. Rerun the focused test and `pixi run --locked just check`. Include the original failure, final result and any limits in the PR. A passing model check covers only the modeled events.
+
+For documentation or configuration changes, validate the affected links, examples or workflow directly. Keep the full check passing.
+
 ## Start from a published main
 
 For a fresh clone use `jj git clone https://github.com/jasgcode/cosi.git`. In an existing Git checkout without jj, run `jj git init --colocate .` once. Check your author identity with `jj config get user.name` and `jj config get user.email`. Set either missing value with `jj config set --repo` and the key and value.

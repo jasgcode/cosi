@@ -1,0 +1,44 @@
+name: Engineering task
+description: Specify one observable change and how to verify it.
+body:
+  - type: textarea
+    id: objective
+    attributes:
+      label: Objective
+      description: What should change, for whom, and why? Link relevant decisions or prerequisites.
+      placeholder: Keep the next owner blocked when a retirement report is lost.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Give an allowed case, a forbidden case and the evidence that distinguishes them.
+      placeholder: |
+        - With confirmation, B can take ownership.
+        - Without confirmation, B stays blocked.
+        - Inspect the owner after each event.
+    validations:
+      required: true
+  - type: textarea
+    id: constraints
+    attributes:
+      label: Constraints
+      description: Which invariants, interfaces, timing assumptions or dependencies must stay unchanged?
+      placeholder: Keep supervisor revocation and pack invalidation as separate events.
+  - type: textarea
+    id: verification
+    attributes:
+      label: Verification
+      description: Which test, trace or command will demonstrate the change? What failure should it expose?
+      placeholder: |
+        Allow B to take over after loss in a scratch copy.
+        Expect GrantNeedsConfirmation to fail. Restore the guard and run pixi run --locked just check.
+    validations:
+      required: true
+  - type: textarea
+    id: exclusions
+    attributes:
+      label: Out of scope
+      description: What should be left for a separate change?
+      placeholder: Retries, timeouts and recovery after restart.

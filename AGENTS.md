@@ -13,7 +13,7 @@ COSI models how agents transfer control of a robot while time advances. State wh
 ## Review changes
 
 - Follow the [jj workflow](CONTRIBUTING.md). Preserve others’ edits.
-- Keep one behavior per PR. Update tests and docs together.
+- Keep one behavior per PR. [Test first](CONTRIBUTING.md#test-a-behavior-change-first). Update docs.
 - Run `pixi run --locked just check` before handoff.
 - Get human approval for authority, timing guarantees, recovery or public contract changes.
 - Push, publish or merge only with user authorization.
