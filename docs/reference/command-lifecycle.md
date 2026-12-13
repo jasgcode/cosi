@@ -1,0 +1,33 @@
+# Command lifecycle
+
+An approval records permission at a point in time. A start requires separate evidence from the pack. The evaluation harness scores the task independently of both.
+
+## Proposed runtime rules
+
+| Stage | Observable outcome |
+| --- | --- |
+| Submit | The kernel checks authority, resources, limits, and freshness. It refuses with a reason or proposes approval. |
+| Commit | The shell records the input, decision, and budget reservation together. If the write is uncertain, dispatch stays blocked pending recovery. |
+| Dispatch | After the write, the shell rechecks session, owner, generation, state, and time. It records whether it sent or suppressed the command. |
+| Start | The pack checks ownership generation, expiry, and duplicates at the last point where it can prevent a start. Queued work remains subject to these checks. |
+| Report | The record distinguishes receipt, start, and completion. Missing evidence leaves execution unknown. |
+
+A deadline is exclusive. At tick 100, a command with deadline 100 has expired. Delivery never extends the deadline.
+
+Within one session, an identical retry by the same caller returns the recorded decision and current evidence. Reusing the request ID with different content is a conflict. A lost reply alone never authorizes another start.
+
+## Ownership transfer
+
+A **generation** identifies one period of ownership. The [TLA+ model](../../spec/Handoff.tla) starts with A's request 42 in flight under generation 7.
+
+| Event | Result |
+| --- | --- |
+| The supervisor revokes A. | B waits. Request 42 can still start before the pack learns of revocation. |
+| The pack installs generation 8. | It rejects further arrivals from generation 7. Any running work must end before the pack confirms retirement. |
+| The supervisor receives confirmation. | It may grant B control. A lost report leaves B blocked. |
+| Request 42 arrives after the grant. | The pack rejects 42 because it carries generation 7. |
+| B's valid request 43 reaches the pack. | The mock starts 43. |
+
+For this ordering, the proposed mock should record exactly one start, `[43]`. If 42 arrives before invalidation and starts, it must end before B takes control.
+
+The [model checks](../../README.md#check-the-handoff) cover the handoff. Deadlines, persistence, and retries remain proposed runtime behavior.

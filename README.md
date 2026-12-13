@@ -2,6 +2,8 @@
 
 COSI explores how agents can share control of a robot while the world keeps moving. This checkout starts with a small, executable TLA+ specification of an arm changing hands. It contains no robot driver.
 
+The [architecture](docs/architecture.md) explains how the proposed runtime fits together. The [command lifecycle](docs/reference/command-lifecycle.md) follows a delayed request through a handoff.
+
 See [Contributing](CONTRIBUTING.md) for the jj and GitHub review workflow.
 
 ## Check the handoff
