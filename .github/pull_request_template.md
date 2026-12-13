@@ -4,7 +4,7 @@ Which behavior should become possible or impossible? Link any prerequisite PR.
 
 ## How did you check it?
 
-Give the command, result and one case a reviewer should try to break.
+Give the command and one case a reviewer should try to break. For behavior changes, include the expected failure you observed before the fix and the passing result afterward.
 
 ## What remains uncertain?
 
