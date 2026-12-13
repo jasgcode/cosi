@@ -2,6 +2,8 @@
 
 Start with the [handoff check](README.md#check-the-handoff). GitHub reviews one behavior at a time. Keep the implementation, tests and documentation together. Git clients work directly. For jj, use a colocated checkout and a short-lived bookmark per PR.
 
+Use the [implementation decision tree](docs/implementation-decision-tree.md) to choose the next rule, example, or test.
+
 ## Test a behavior change first
 
 Use the [engineering task form](https://github.com/jasgcode/cosi/issues/new?template=engineering-task.yml) or describe the same cases in the task. A separate issue is optional.
