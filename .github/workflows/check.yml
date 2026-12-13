@@ -1,0 +1,32 @@
+name: Verify COSI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  handoff:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e
+        with:
+          pixi-version: v0.76.1
+          run-install: false
+      - name: Install TLX
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 https://github.com/tlaplus-x/tlx/releases/download/v0.3.0/tlx-x86_64-unknown-linux-gnu-v0.3.0.tar.gz -o tlx.tar.gz
+          echo "02f8158864a0c9dd3796ba0d02ffbd37e46a3853830409ca76bb25212140c534  tlx.tar.gz" | sha256sum -c -
+          tar -xzf tlx.tar.gz
+          echo "$PWD/tlx-x86_64-unknown-linux-gnu-v0.3.0" >> "$GITHUB_PATH"
+      - name: Check model and controls
+        run: |
+          pixi install --locked
+          pixi run --locked just check
