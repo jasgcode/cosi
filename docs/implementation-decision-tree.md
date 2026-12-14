@@ -23,21 +23,59 @@ In the lost-report case, the test harness drops the report. The supervisor recei
 
 ```mermaid
 flowchart TD
-    Rule{"Is the allowed behavior clear?"}
-    Rule -->|No| Gap{"What is unclear?"}
-    Gap -->|Meaning| Action["Define the action and two equivalent inputs"]
-    Gap -->|Ownership| Owner["Specify a permitted and a forbidden handoff"]
-    Gap -->|Timing| Time["Choose a clock and test the exact boundary"]
-    Rule -->|Yes| Enforce{"Can the responsible component enforce it?"}
-    Enforce -->|No or unknown| Need{"Essential to the experiment?"}
+    Rule{"Is the rule clear?"}
+    Rule -->|No| Define["Specify meaning, ownership or timing"]
+    Rule -->|Yes| Enforce{"Can we enforce it?"}
+    Enforce -->|No or unknown| Need{"Essential to this trial?"}
     Need -->|Yes| Require["Require the capability or refuse the backend"]
-    Need -->|No| Narrow["Narrow the claim and record the limit"]
-    Enforce -->|Yes| Evidence{"Can the record reveal a violation?"}
-    Evidence -->|No| Record["Specify the missing evidence and when to report unknown"]
-    Evidence -->|Yes| Cases{"Can we predict both outcomes?"}
-    Cases -->|No| Trace["Write one allowed trace and one forbidden trace"]
+    Need -->|No| Narrow["Narrow the claim"]
+    Enforce -->|Yes| Evidence{"Can we detect a violation?"}
+    Evidence -->|No| Record["Define the missing evidence"]
+    Evidence -->|Yes| Cases{"Know both outcomes?"}
+    Cases -->|No| Trace["Write one allowed and one forbidden trace"]
     Cases -->|Yes| Test["Write a failing test, then implement"]
 ```
+
+If meaning is unclear, compare two inputs for the same action. For ownership, specify a permitted and a forbidden handoff. For timing, name the clock and test the exact boundary. Record unknown outcomes when evidence is missing.
+
+## Build the first shared-robot trial
+
+After the kernel handoff passes, extend the same example in this order. Each row describes a proposed test.
+
+| Stage | Evidence to collect |
+| --- | --- |
+| Resource identity | A requests joint control and B requests Cartesian control of the same arm. They compete for one resource. C can still read the camera. |
+| One bounded action | A tensor and a native request for the same joint target agree on units, timing and effective target. Keep both originals. Reject unsupported fields that change the action. |
+| Execution protocol | Distinguish approval, dispatch, receipt, start and completion. Deliver 42 after retirement and 43 twice. Only 43 starts, once. |
+| [Realtime mock](decisions/0003-realtime-first.md#first-integration-check) | Stall the supervisor. Inspect the mock's independent clock, refusals and starts. Exercise expiry at equality and the revocation gap below. |
+| Journal and replay | Replace the test record with durable decisions before dispatch. Replay the decisions offline. Preserve unknown execution outcomes without contacting a device. |
+| Combined trial | Run A, B and observer C together. Delay 42, then repeat with a lost retirement report. Measure queue delay, observation age at application, deadline misses and time to the last old effect. |
+
+The early mock tests isolate execution with scripted inputs. Require the full [command lifecycle](reference/command-lifecycle.md) before claiming end-to-end behavior.
+
+## Choose an integration
+
+```mermaid
+flowchart TD
+    Start{"What changes?"}
+    Start -->|Agent or policy| Map["Reuse or adapt the action mapping"]
+    Start -->|Robot or simulator| Pack["Reuse or add a pack"]
+    Start -->|Executor| Runtime{"Can the backend enforce the checks?"}
+    Runtime -->|Yes| Reuse["Reuse backend execution"]
+    Runtime -->|No| Need{"Can COSI prevent a late start?"}
+    Need -->|Yes| Evaluate["Test an independent executor"]
+    Need -->|No| Limit["Narrow the claim or refuse the backend"]
+    Map & Pack & Reuse & Evaluate --> Test["Run contract tests and Realtime fault cases"]
+    Test --> Evidence{"Does the evidence support the claim?"}
+    Evidence -->|Yes| Accept["Accept the tested scope"]
+    Evidence -->|No| Limit
+```
+
+- **Agent or policy.** Keep the adapter if it preserves units, frames and sample times. Reject unsupported semantics.
+- **Robot or simulator.** Check the configured pack's capabilities against the trial. Add a pack only for missing backend support.
+- **Executor.** Measure the time to the last old effect under load. Compare it with the trial's required bound before choosing a native implementation.
+
+Start with the mock, then test a simulator pack. Check a ROS 2 or hardware pack separately. If the controller can start queued work after the pack loses control, changing languages cannot close that gap.
 
 ## When can request 42 start?
 

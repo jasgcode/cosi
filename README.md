@@ -1,10 +1,10 @@
 # COSI
 
-COSI explores how agents can share control of a robot while the world keeps moving. This checkout starts with a small, executable TLA+ specification of an arm changing hands. It contains no robot driver.
+COSI explores how multiple agents can share one robot while the world keeps moving. If A loses control with a command still in flight, when can B take over?
 
-The [architecture](docs/architecture.md) explains how the proposed runtime fits together. The [command lifecycle](docs/reference/command-lifecycle.md) follows a delayed request through a handoff.
+**Working today.** The [TLA+ model](spec/Handoff.tla) explores that handoff. Python tests check packaging and model configuration. The decision kernel, execution runtime and robot drivers are still proposals.
 
-See [Contributing](CONTRIBUTING.md) for the jj and GitHub review workflow.
+Read the [architecture](docs/architecture.md) and [command lifecycle](docs/reference/command-lifecycle.md) for the design. Start with the [handoff tests](docs/implementation-decision-tree.md#start-with-the-handoff) for the first implementation. See [Contributing](CONTRIBUTING.md) for the review workflow.
 
 ## Check the handoff
 

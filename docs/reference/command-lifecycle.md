@@ -18,6 +18,8 @@ Within one session, an identical retry by the same caller returns the recorded d
 
 ## Ownership transfer
 
+In the proposed shared-robot trial, A and B use different interfaces to the same arm. Both requests resolve to one resource before arbitration. C retains read access to the camera throughout the transfer. The current model covers the two owners only.
+
 A **generation** identifies one period of ownership. The [TLA+ model](../../spec/Handoff.tla) starts with A's request 42 in flight under generation 7.
 
 | Event | Result |

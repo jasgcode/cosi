@@ -102,8 +102,6 @@ Update existing Markdown in place when behavior or tooling changes. Use relative
 
 ## Planned runtime
 
-The checkout currently models a handoff. Add implementation checks as each component lands.
+Follow the [implementation sequence](docs/implementation-decision-tree.md#build-the-first-shared-robot-trial) after the first handoff tests. Use typed Python 3.14 for the supervisor. Pass state, event, time and configuration to the pure kernel. Keep clocks, storage and dispatch in the shell.
 
-- **Supervisor.** Use typed Python 3.14. Pass state, time and events to a pure decision function. The shell reads clocks, writes storage and dispatches commands. Preserve native inputs and policy tensors when converting them to typed commands.
-- **Mock first.** Exercise handoffs with a mock that keeps advancing when the supervisor stalls. Measure observation age at application and time from revocation to the last old effect under load. Keep ROS 2 and simulators in backend packs. The controller handles fast tracking.
-- **Verification.** Convert model counterexamples into pytest regression cases. Add generated histories as the kernel takes shape. Introduce Tach once there is a module boundary to check.
+Use model counterexamples as regression tests. Use the [integration tree](docs/implementation-decision-tree.md#choose-an-integration) before adding a backend or native dependency. Keep ROS 2 and simulators in packs. Add Tach when there is a module boundary to check.

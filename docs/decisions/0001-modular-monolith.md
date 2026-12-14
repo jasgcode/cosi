@@ -12,6 +12,12 @@ Suppose A submits request 42 while an operator revokes A. The supervisor must de
 
 Separate services for ownership and validation would need a protocol to agree on that order during failures. Keeping drivers inside the supervisor would let a blocked driver stall every decision in the cell.
 
+## Why several swarms can share one executor
+
+A swarm chooses what to propose. One supervisor resolves conflicts over the same resources, even when the proposals come from different swarms. Separate supervisors for the same arm would force the executor to arbitrate competing grants.
+
+The first mock pack runs independently of the supervisor. Its executor can reject stale work and report retirement. It cannot grant ownership. A separate executor service and cross-cell delegation can wait until a trial needs them.
+
 ## Cost and reason to revisit
 
 A slow journal write can delay unrelated requests. A separate pack also adds communication delay and can lose a [retirement report](../reference/command-lifecycle.md#ownership-transfer).
