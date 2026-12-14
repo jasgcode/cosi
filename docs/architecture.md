@@ -2,7 +2,7 @@
 
 Agent A submits request 42 while it controls an arm. The supervisor approves the request, but the message arrives after B takes control. Who can still prevent 42 from starting?
 
-The supervisor can stop sending new work. The robot adapter, called the **pack**, can reject work already in transit. The [handoff model](../spec/Handoff.tla) explores what happens between revocation at the supervisor and invalidation at the pack. The [Python kernel](../src/cosi/kernel/step.py) implements the supervisor’s handoff decisions. The shell, journal, pack and controller below are proposed.
+The supervisor can stop sending new work. The robot adapter, called the **pack**, can reject work already in transit. The [handoff model](../spec/Handoff.tla) explores what happens between revocation at the supervisor and invalidation at the pack. The [Python kernel](../src/cosi/kernel/step.py) implements the supervisor’s handoff decisions. A test harness plays the shell. A Python or Rust process plays the pack. The journal and physical controller remain proposed.
 
 ## One cell can serve several swarms
 
@@ -43,7 +43,7 @@ flowchart TD
 
 - The [supervisor](decisions/0001-modular-monolith.md) orders requests and ownership changes. Its shell reads clocks, records decisions and communicates with the pack.
 - The [kernel](decisions/0002-pure-decision-kernel.md) decides what the caller may do. Offline replay runs the same decision logic without contacting a device.
-- The executor can refuse previously approved work. Only the supervisor can grant control. The first [Realtime](decisions/0003-realtime-first.md) mock pack will perform the execution checks in a separate process.
+- The executor can refuse previously approved work. Only the supervisor can grant control. The [two mock executors](implementation-decision-tree.md#execution-protocol) run the same protocol in separate processes for comparison. Each trial uses one executor per resource. The [Realtime](decisions/0003-realtime-first.md) test will give it an independent clock.
 - The controller tracks targets. If it queues work internally, the pack needs a way to enforce the [start checks](reference/command-lifecycle.md#proposed-runtime-rules) there.
 
 ## One action in two formats
@@ -56,6 +56,6 @@ The caller supplies the current cell and trusted space to `check_action`. It che
 
 ## What stays open
 
-The prototype accepts Python numbers and lists or tuples. Framework tensors, ROS messages, multi-sample trajectories, wire encoding and durable evidence storage remain open.
+The prototype accepts Python numbers and lists or tuples. Framework tensors, ROS messages, multi-sample trajectories, a stable wire format and durable evidence storage remain open.
 
-Reuse backend execution where it meets the contract. Rust is the preferred candidate if COSI needs its own native executor. Use the [integration tree](implementation-decision-tree.md#choose-an-integration) to decide. Neither the model nor the Python mock requires a Rust toolchain.
+Reuse backend execution where it meets the contract. Keeping two mocks costs a second toolchain and two implementations of each rule. In return, the same trace can expose language-specific assumptions before timing comparisons. Use the [integration tree](implementation-decision-tree.md#choose-an-integration) and measurements under load before selecting a deployment runtime.

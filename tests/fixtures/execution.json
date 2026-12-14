@@ -1,0 +1,153 @@
+{
+  "initial": {
+    "session": "trial-1", "owner": "A", "generation": 7, "expires_ms": 100,
+    "space": "arm.absolute.v1", "positions_rad": [0.25, -0.5, 0.75], "hold_ms": 20
+  },
+  "cases": [
+    {
+      "id": "valid_command",
+      "steps": [
+        {"at_ms": 10, "op": "approve", "expect": "approved"},
+        {"at_ms": 12, "op": "dispatch", "expect": "dispatched"},
+        {"at_ms": 15, "op": "receive", "expect": "received"},
+        {"at_ms": 80, "op": "advance", "expect": "started"},
+        {"at_ms": 100, "op": "advance", "expect": "completed"}
+      ],
+      "starts": [42]
+    },
+    {
+      "id": "unauthorized_command",
+      "steps": [{"at_ms": 10, "op": "approve", "actor": "B", "expect": "refused"}],
+      "starts": []
+    },
+    {
+      "id": "revoked_before_dispatch",
+      "steps": [
+        {"at_ms": 10, "op": "approve", "expect": "approved"},
+        {"at_ms": 11, "op": "revoke", "expect": "revoked"},
+        {"at_ms": 12, "op": "dispatch", "expect": "revoked"}
+      ],
+      "starts": []
+    },
+    {
+      "id": "expired_before_dispatch",
+      "steps": [
+        {"at_ms": 10, "op": "approve", "expect": "approved"},
+        {"at_ms": 100, "op": "dispatch", "expect": "expired"}
+      ],
+      "starts": []
+    },
+    {
+      "id": "stale_generation",
+      "in_flight": true,
+      "steps": [
+        {"at_ms": 20, "op": "revoke", "expect": "revoked"},
+        {"at_ms": 25, "op": "retire", "expect": "retired"},
+        {"at_ms": 40, "op": "receive", "expect": "stale_generation"},
+        {"at_ms": 41, "op": "advance", "expect": "idle"}
+      ],
+      "starts": []
+    },
+    {
+      "id": "wrong_session",
+      "in_flight": true,
+      "steps": [
+        {"at_ms": 15, "op": "receive", "change": {"session": "previous"}, "expect": "wrong_session"}
+      ],
+      "starts": []
+    },
+    {
+      "id": "wrong_resource",
+      "in_flight": true,
+      "steps": [
+        {"at_ms": 15, "op": "receive", "change": {"resource": "gripper"}, "expect": "wrong_resource"}
+      ],
+      "starts": []
+    },
+    {
+      "id": "duplicate_delivery",
+      "in_flight": true,
+      "steps": [
+        {"at_ms": 15, "op": "receive", "expect": "received"},
+        {"at_ms": 16, "op": "receive", "expect": "duplicate"},
+        {"at_ms": 17, "op": "advance", "expect": "started"},
+        {"at_ms": 37, "op": "advance", "expect": "completed"},
+        {"at_ms": 38, "op": "receive", "expect": "duplicate"},
+        {"at_ms": 39, "op": "advance", "expect": "idle"}
+      ],
+      "starts": [42]
+    },
+    {
+      "id": "conflicting_duplicate",
+      "in_flight": true,
+      "steps": [
+        {"at_ms": 15, "op": "receive", "expect": "received"},
+        {"at_ms": 16, "op": "receive", "change": {"positions_rad": [0.0, 0.0, 0.0]}, "expect": "conflict"},
+        {"at_ms": 17, "op": "advance", "expect": "started"}
+      ],
+      "starts": [42]
+    },
+    {
+      "id": "expired_at_receipt",
+      "in_flight": true,
+      "steps": [{"at_ms": 101, "op": "receive", "expect": "expired"}],
+      "starts": []
+    },
+    {
+      "id": "expired_while_queued",
+      "in_flight": true,
+      "steps": [
+        {"at_ms": 15, "op": "receive", "expect": "received"},
+        {"at_ms": 105, "op": "advance", "expect": "expired"}
+      ],
+      "starts": []
+    },
+    {
+      "id": "deadline_equality",
+      "in_flight": true,
+      "steps": [
+        {"at_ms": 15, "op": "receive", "expect": "received"},
+        {"at_ms": 100, "op": "advance", "expect": "expired"}
+      ],
+      "starts": []
+    },
+    {
+      "id": "insufficient_remaining_time",
+      "in_flight": true,
+      "steps": [
+        {"at_ms": 15, "op": "receive", "expect": "received"},
+        {"at_ms": 81, "op": "advance", "expect": "insufficient_time"}
+      ],
+      "starts": []
+    },
+    {
+      "id": "lost_start_report",
+      "in_flight": true,
+      "steps": [
+        {"at_ms": 15, "op": "receive", "expect": "received"},
+        {"at_ms": 16, "op": "advance", "drop": true, "expect": "started"},
+        {"at_ms": 17, "op": "receive", "expect": "duplicate"},
+        {"at_ms": 18, "op": "advance", "expect": "idle"}
+      ],
+      "starts": [42], "observed_execution": "unknown"
+    },
+    {
+      "id": "handoff_delayed_delivery",
+      "in_flight": true,
+      "steps": [
+        {"at_ms": 20, "op": "revoke", "expect": "revoked"},
+        {"at_ms": 25, "op": "retire", "expect": "retired"},
+        {"at_ms": 30, "op": "confirm", "expect": "confirmed"},
+        {"at_ms": 35, "op": "grant", "expect": "granted"},
+        {"at_ms": 40, "op": "receive", "expect": "stale_generation"},
+        {"at_ms": 42, "op": "approve", "id": 43, "actor": "B", "expect": "approved"},
+        {"at_ms": 43, "op": "dispatch", "id": 43, "expect": "dispatched"},
+        {"at_ms": 45, "op": "receive", "id": 43, "expect": "received"},
+        {"at_ms": 45, "op": "advance", "expect": "started"},
+        {"at_ms": 46, "op": "receive", "id": 43, "expect": "duplicate"},
+        {"at_ms": 65, "op": "advance", "expect": "completed"}
+      ],
+      "starts": [43]
+    }
+  ]
+}

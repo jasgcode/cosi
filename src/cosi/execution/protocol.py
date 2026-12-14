@@ -1,0 +1,46 @@
+from typing import Any
+
+from cosi.kernel.actions import JointSpace
+from cosi.kernel.authorization import AuthorizedCommand
+
+
+def open_session(session: str, generation: int, space: JointSpace) -> dict[str, Any]:
+    return dict(
+        op="open",
+        session=session,
+        resource=space.resource,
+        generation=generation,
+        space=space.id,
+        limits_rad=space.limits_rad,
+        max_hold_ns=space.max_hold_ns,
+    )
+
+
+def encode(command: AuthorizedCommand) -> dict[str, Any]:
+    return dict(
+        id=command.id,
+        session=command.session,
+        owner=command.owner,
+        generation=command.generation,
+        resource=command.action.space.resource,
+        space=command.action.space.id,
+        positions_rad=list(command.action.positions_rad),
+        hold_ns=command.action.hold_ns,
+        not_before_ns=command.not_before_ns,
+        expires_ns=command.expires_ns,
+    )
+
+
+class Evidence:
+    def __init__(self) -> None:
+        self._execution: dict[int, str] = {}
+
+    def observe(self, report: dict[str, Any]) -> None:
+        match report:
+            case {"event": "started", "id": key}:
+                self._execution.setdefault(key, "started")
+            case {"event": "completed", "id": key}:
+                self._execution[key] = "completed"
+
+    def execution(self, command_id: int) -> str:
+        return self._execution.get(command_id, "unknown")

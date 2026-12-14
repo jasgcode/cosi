@@ -6,7 +6,23 @@ An approval records permission at a point in time. A start requires separate evi
 
 The [action tests](../../tests/kernel/test_actions.py) cover conversion and current access. A positive integer `hold_ns` describes one requested hold interval. The space sets its maximum. The mock fixture uses 20 ms. After the interval, the sample supplies no further targets. Controller behavior at that boundary is still unspecified.
 
-A duration alone gives no start time or permission to dispatch. A future execution protocol must bind an approved target to a session, generation and expiration, then recheck them before work starts.
+[Authorization](../../src/cosi/kernel/authorization.py) binds the immutable target to the current owner, generation, session, command ID and time window. The Python supervisor checks authority and remaining time again at dispatch. The harness can delay delivery after that check.
+
+## Scripted execution protocol
+
+Use `pixi run --locked python -m cosi.execution` or `cargo run --locked --quiet -p cosi-executor`. Both read one JSON object per line and return one reply per line. The [client](../../src/cosi/execution/client.py) runs either child over trusted local pipes. The [encoders](../../src/cosi/execution/protocol.py) build the messages. This is an internal test protocol.
+
+| Operation | Effect |
+| --- | --- |
+| `open` | Bind one session, resource, generation, space ID, ordered joint limits in radians and maximum hold for the process lifetime. |
+| `receive` | Validate the command. Reserve one pending slot. A running hold can coexist with one pending target. |
+| `advance` | Complete a due hold or consider one pending start. Return at most one transition per call. Repeat the timestamp for a second transition. |
+| `retire` | Install the next generation and discard queued work. A running hold blocks new work. After observing completion, repeat retirement for that generation to obtain confirmation. |
+| `inspect` | Return full commands in start order to the test observer. The supervisor cannot infer these starts from delivery alone. |
+
+Supply a nondecreasing `now_ns` on receive, advance and retire. IDs, generations and nanoseconds are unsigned 64-bit integers. Start at or after `not_before_ns` only if the entire hold fits by `expires_ns`. With a 20 ms hold and expiry at 100 ms, 80 ms is valid, 81 ms leaves too little time and 100 ms is expired.
+
+Use increasing IDs across owners in a session and resource. Once received, an identical delivery returns `duplicate`. Changed content for that ID returns `conflict`. Neither queues work. A lost start report leaves the supervisor’s evidence unknown until an execution report arrives. Start history and deduplication live in memory for one short trial. Restart, authenticated transport, durable decisions and independently measured time remain open.
 
 ## Proposed runtime rules
 
@@ -43,6 +59,6 @@ An allowed access check answers who may use an interface now. Command validation
 
 **Python boundary case.** A report ahead of the target blocks the pending transfer, even if a matching report arrived earlier. A subsequent report for the target cannot clear that block. The model covers only generations 7 and 8. Recovery after a disagreement remains open.
 
-For this ordering, the proposed mock should record exactly one start, `[43]`. If 42 arrives before invalidation and starts, it must end before B takes control.
+For this ordering, both mock processes record exactly one start, `[43]`. If 42 arrives before invalidation and starts, it must end before B takes control.
 
-The [model checks](../../README.md#check-the-handoff) cover the handoff. Deadlines, persistence, and retries remain proposed runtime behavior.
+The [model checks](../../README.md#check-the-handoff) cover the handoff. The scripted tests exercise deadlines and duplicate deliveries separately. Persistence and recovery remain open.

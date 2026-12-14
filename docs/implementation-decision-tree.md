@@ -106,6 +106,19 @@ Here the wrist moves from the third column to the first. Check its value at that
 
 The [target](../src/cosi/kernel/actions.py) keeps the space, positions in radians and duration. Conversion raises `ActionError` on unknown fields, missing context, invalid limits or loss of a joint. A positions-only request cannot preserve velocities. Recheck access against the current cell with `check_action(cell, actor, first.action, arm)` before considering the request for execution.
 
+## Execution protocol
+
+Run `pixi run --locked just execution` to compare [Python](../src/cosi/execution/pack.py) and [Rust](../crates/cosi-executor/src/lib.rs). In [handoff_delayed_delivery](../tests/fixtures/execution.json), follow the two command IDs.
+
+| Time | Supervisor | Each executor |
+| --- | --- | --- |
+| 10–12 ms | Approves and dispatches A’s 42. | Has yet to receive 42. |
+| 20–35 ms | Revokes A, receives confirmation for generation 8 and grants B. | Installs generation 8 at 25 ms. |
+| 40 ms | The old message arrives late. | Rejects 42 from generation 7. |
+| 42–65 ms | Approves and dispatches B’s 43. | Starts 43 at 45 ms, detects the duplicate at 46 ms and completes at 65 ms. |
+
+Both histories must contain only `[43]`. In `lost_start_report`, the pack records `[42]` while the supervisor sees `unknown`. See the [message rules](reference/command-lifecycle.md#scripted-execution-protocol). The test supplies times to make boundary cases reproducible.
+
 ## Choose the next task
 
 ```mermaid
@@ -127,13 +140,13 @@ If meaning is unclear, compare two inputs for the same action. For ownership, sp
 
 ## Build the first shared-robot trial
 
-The Python kernel checks handoff, resource identity and one bounded action. Next, trace a command through the execution protocol.
+The two executors agree on scripted traces. Next, stall the supervisor while the pack’s own clock advances.
 
 | Stage | Evidence to collect |
 | --- | --- |
 | [Resource identity](#resource-identity) | Verified in Python. Joint and Cartesian control share arm ownership. Camera reads stay independent. |
 | [One bounded action](#one-bounded-action) | Verified in Python. Both input formats agree on the joint targets, units, duration and access decision. Each retains its original evidence. |
-| Execution protocol | Distinguish approval, dispatch, receipt, start and completion. Deliver 42 after retirement and 43 twice. Only 43 starts, once. |
+| [Execution protocol](#execution-protocol) | Fifteen scripted cases run against Python and Rust. After retirement, delayed 42 and duplicated 43 produce one start of 43. |
 | [Realtime mock](decisions/0003-realtime-first.md#first-integration-check) | Stall the supervisor. Inspect the mock's independent clock, refusals and starts. Exercise expiry at equality and the revocation gap below. |
 | Journal and replay | Replace the test record with durable decisions before dispatch. Replay the decisions offline. Preserve unknown execution outcomes without contacting a device. |
 | Combined trial | Run A, B and observer C together. Delay 42, then repeat with a lost retirement report. Measure queue delay, observation age at application, deadline misses and time to the last old effect. |

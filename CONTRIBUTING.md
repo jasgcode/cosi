@@ -17,7 +17,7 @@ For documentation or configuration changes, validate the affected links, example
 
 ## Run the verification suite
 
-Use `pixi run --locked just check` before handoff. CI runs the same recipe. The checks read the source without rewriting it. Run `pixi run --locked just format` when you want Ruff to sort imports and format files.
+Use `pixi run --locked just check` before handoff. CI runs the same recipe. The checks read the source without rewriting it. Run `pixi run --locked just format` to sort imports and format Python and Rust files.
 
 ### Ruff and ty
 
@@ -31,9 +31,15 @@ The choice of `>=` belongs in a boundary test. Formatting cannot decide when per
 | Kernel lint rule `TID251` | Direct use of selected clocks, random values, SQLite or sockets under `src/cosi/kernel/`. Pass recorded inputs from the shell. Review other side effects separately. |
 | `just types` | ty errors and warnings in `src` and `tests`. For example, a string passed to an integer parameter fails. External data still needs runtime validation. |
 
+### Execution boundary
+
+Run `pixi run --locked just boundaries`. [Tach](tach.toml) permits execution code to import the kernel. The kernel cannot import the client or pack. Include type-only imports and remove unused permissions.
+
+Run `pixi run --locked just execution` with stable Rust installed. pytest builds the Rust executable with the locked Cargo dependencies and starts a fresh pair of processes per scenario. Add a shared trace in [execution.json](tests/fixtures/execution.json) for a new rule. Assert the expected replies and actual starts independently of agreement between languages. Run `pixi run --locked just rust` for rustfmt, Clippy and Rust unit tests. Review [Cargo.lock](Cargo.lock) with any crate dependency change.
+
 ### pytest and Hypothesis
 
-The Python tests cover the typed package, TLX configuration and the kernel’s [handoff](tests/kernel/test_handoff.py), [resource](tests/kernel/test_resources.py) and [command conversion](tests/kernel/test_actions.py) rules. Run `pixi run --locked just test` for Python tests alone. To replay a single fixture, use `pixi run --locked just test -k stale_confirmation`.
+The Python tests cover the typed package, TLX configuration and the kernel’s [handoff](tests/kernel/test_handoff.py), [resource](tests/kernel/test_resources.py) and [command conversion](tests/kernel/test_actions.py) rules. Run `pixi run --locked just test tests/kernel` for kernel tests alone. To replay a single fixture, use `pixi run --locked just test -k stale_confirmation`.
 
 pytest imports the installed package and discovers tests under `tests/`. A missing Hypothesis plugin, unknown marker, invalid setting, empty parameter set, unexpected pass of an expected failure, or warning fails the run.
 
@@ -106,4 +112,4 @@ Update existing Markdown in place when behavior or tooling changes. Use relative
 
 Follow the [implementation sequence](docs/implementation-decision-tree.md#build-the-first-shared-robot-trial) after the first handoff tests. Use typed Python 3.14 for the supervisor. Pass state, event, time and configuration to the pure kernel. Keep clocks, storage and dispatch in the shell.
 
-Use model counterexamples as regression tests. Use the [integration tree](docs/implementation-decision-tree.md#choose-an-integration) before adding a backend or native dependency. Keep ROS 2 and simulators in packs. Add Tach when there is a module boundary to check.
+Use model counterexamples as regression tests. Use the [integration tree](docs/implementation-decision-tree.md#choose-an-integration) before adding a backend or native dependency. Keep ROS 2 and simulators in packs.

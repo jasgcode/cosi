@@ -1,0 +1,305 @@
+use serde::de::{MapAccess, Visitor, value::MapAccessDeserializer};
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::{Value, json};
+use std::collections::HashMap;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Config {
+    session: String,
+    resource: String,
+    generation: u64,
+    space: String,
+    limits_rad: Vec<[f64; 2]>,
+    max_hold_ns: u64,
+}
+
+#[derive(Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+struct Command {
+    id: u64,
+    session: String,
+    resource: String,
+    owner: String,
+    generation: u64,
+    space: String,
+    positions_rad: Vec<f64>,
+    hold_ns: u64,
+    not_before_ns: u64,
+    expires_ns: u64,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+enum Request {
+    Open(Config),
+    Receive {
+        now_ns: u64,
+        #[serde(deserialize_with = "named_command")]
+        command: Command,
+    },
+    Advance {
+        now_ns: u64,
+    },
+    Retire {
+        now_ns: u64,
+        session: String,
+        resource: String,
+        generation: u64,
+    },
+    Inspect {},
+}
+
+fn named_command<'de, D: Deserializer<'de>>(input: D) -> Result<Command, D::Error> {
+    struct NamedCommand;
+
+    impl<'de> Visitor<'de> for NamedCommand {
+        type Value = Command;
+
+        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+            f.write_str("a command object")
+        }
+
+        fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<Command, A::Error> {
+            Command::deserialize(MapAccessDeserializer::new(map))
+        }
+    }
+
+    input.deserialize_map(NamedCommand)
+}
+
+struct Pack {
+    config: Config,
+    now: u64,
+    draining: bool,
+    seen: HashMap<u64, Command>,
+    last_id: Option<u64>,
+    pending: Option<u64>,
+    running: Option<(u64, u64)>,
+    starts: Vec<u64>,
+}
+
+fn invalid() -> Value {
+    json!({"event":"invalid_message"})
+}
+
+impl Pack {
+    fn new(config: Config) -> Option<Self> {
+        if config.session.is_empty()
+            || config.resource.is_empty()
+            || config.space.is_empty()
+            || config.limits_rad.is_empty()
+            || config.max_hold_ns == 0
+            || config.limits_rad.iter().any(|[lo, hi]| lo > hi)
+        {
+            return None;
+        }
+        Some(Self {
+            config,
+            now: 0,
+            draining: false,
+            seen: HashMap::new(),
+            last_id: None,
+            pending: None,
+            running: None,
+            starts: Vec::new(),
+        })
+    }
+
+    fn routing_error(&self, session: &str, resource: &str) -> Option<&'static str> {
+        if session != self.config.session {
+            return Some("wrong_session");
+        }
+        if resource != self.config.resource {
+            return Some("wrong_resource");
+        }
+        None
+    }
+
+    fn check(&self, c: &Command) -> Option<&'static str> {
+        if c.generation != self.config.generation {
+            return Some("stale_generation");
+        }
+        if self.draining {
+            return Some("draining");
+        }
+        let limits = &self.config.limits_rad;
+        if c.space != self.config.space
+            || c.owner.is_empty()
+            || c.hold_ns == 0
+            || c.hold_ns > self.config.max_hold_ns
+            || c.positions_rad.len() != limits.len()
+            || c.positions_rad
+                .iter()
+                .zip(limits)
+                .any(|(x, [lo, hi])| x < lo || x > hi)
+        {
+            return Some("invalid_target");
+        }
+        let earliest = self.now.max(c.not_before_ns);
+        if earliest >= c.expires_ns {
+            return Some("expired");
+        }
+        if c.hold_ns > c.expires_ns - earliest {
+            return Some("insufficient_time");
+        }
+        None
+    }
+
+    fn receive(&mut self, c: Command) -> &'static str {
+        if let Some(error) = self.routing_error(&c.session, &c.resource) {
+            return error;
+        }
+        if let Some(old) = self.seen.get(&c.id) {
+            return if *old == c { "duplicate" } else { "conflict" };
+        }
+        if let Some(error) = self.check(&c) {
+            return error;
+        }
+        if self.last_id.is_some_and(|id| c.id <= id) {
+            return "out_of_order";
+        }
+        if self.pending.is_some() {
+            return "busy";
+        }
+        self.last_id = Some(c.id);
+        self.pending = Some(c.id);
+        self.seen.insert(c.id, c);
+        "received"
+    }
+
+    fn advance(&mut self) -> Value {
+        if let Some((id, end)) = self.running {
+            if self.now < end {
+                return json!({"event":"idle"});
+            }
+            self.running = None;
+            return json!({"event":"completed","id":id});
+        }
+        let Some(id) = self.pending else {
+            return json!({"event":"idle"});
+        };
+        let c = &self.seen[&id];
+        if self.now < c.not_before_ns {
+            return json!({"event":"idle"});
+        }
+        self.pending = None;
+        if let Some(error) = self.check(c) {
+            return json!({"event":error,"id":id});
+        }
+        self.starts.push(id);
+        self.running = Some((id, self.now + c.hold_ns));
+        json!({"event":"started","id":id})
+    }
+
+    fn retire(&mut self, session: String, resource: String, generation: u64) -> Value {
+        if let Some(error) = self.routing_error(&session, &resource) {
+            return json!({"event":error});
+        }
+        let expected = self
+            .config
+            .generation
+            .checked_add(u64::from(!self.draining));
+        if expected != Some(generation) {
+            return json!({"event":"wrong_generation"});
+        }
+        self.config.generation = generation;
+        self.pending = None;
+        self.draining = self.running.is_some();
+        if self.draining {
+            return json!({"event":"draining"});
+        }
+        json!({"event":"retired","session":session,"resource":resource,"generation":generation})
+    }
+
+    fn handle(&mut self, request: Request) -> Value {
+        let t = match &request {
+            Request::Open(_) => return invalid(),
+            Request::Inspect {} => {
+                let starts: Vec<_> = self.starts.iter().map(|id| &self.seen[id]).collect();
+                return json!({"starts":starts});
+            }
+            Request::Receive { now_ns, .. }
+            | Request::Advance { now_ns }
+            | Request::Retire { now_ns, .. } => *now_ns,
+        };
+        if t < self.now {
+            return json!({"event":"clock_regression","at_ns":t});
+        }
+        self.now = t;
+        let mut result = match request {
+            Request::Receive { command, .. } => {
+                let id = command.id;
+                json!({"event":self.receive(command),"id":id})
+            }
+            Request::Advance { .. } => self.advance(),
+            Request::Retire {
+                session,
+                resource,
+                generation,
+                ..
+            } => self.retire(session, resource, generation),
+            _ => unreachable!(),
+        };
+        result["at_ns"] = json!(t);
+        result
+    }
+}
+
+#[derive(Default)]
+pub struct Session(Option<Pack>);
+
+impl Session {
+    pub fn exchange(&mut self, line: &str) -> Value {
+        let Ok(request) = serde_json::from_str::<Request>(line) else {
+            return invalid();
+        };
+        match (&mut self.0, request) {
+            (None, Request::Open(config)) => {
+                self.0 = Pack::new(config);
+                if self.0.is_some() {
+                    json!({"event":"opened"})
+                } else {
+                    invalid()
+                }
+            }
+            (Some(pack), req) => pack.handle(req),
+            _ => invalid(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn malformed_open_leaves_session_unbound() {
+        let mut session = Session::default();
+        for line in [
+            "{",
+            r#"{"op":"inspect"}"#,
+            r#"{"op":"open","session":"only"}"#,
+        ] {
+            assert_eq!(session.exchange(line), invalid());
+        }
+        assert!(session.0.is_none());
+    }
+
+    #[test]
+    fn generation_cannot_wrap() {
+        let mut session = Session::default();
+        let open = json!({"op":"open","session":"trial","resource":"arm","generation":u64::MAX,
+            "space":"test","limits_rad":[[-1,1]],"max_hold_ns":1});
+        assert_eq!(
+            session.exchange(&open.to_string()),
+            json!({"event":"opened"})
+        );
+        let retire =
+            json!({"op":"retire","session":"trial","resource":"arm","generation":0,"now_ns":0});
+        assert_eq!(
+            session.exchange(&retire.to_string())["event"],
+            "wrong_generation"
+        );
+    }
+}

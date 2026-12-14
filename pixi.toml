@@ -13,3 +13,4 @@ ty = ">=1.4.0,<2"
 
 [pypi-dependencies]
 cosi = { path = ".", editable = true }
+tach = ">=0.35.3, <0.36"

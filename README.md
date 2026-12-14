@@ -2,13 +2,13 @@
 
 COSI explores how multiple agents can share one robot while the world keeps moving. If A loses control with a command still in flight, when can B take over?
 
-**Working today.** The [TLA+ model](spec/Handoff.tla) explores one handoff. The Python kernel [resolves each interface to a subsystem](src/cosi/kernel/resources.py) and [decides who may take control](src/cosi/kernel/step.py). The [command IR](docs/implementation-decision-tree.md#one-bounded-action) translates a single absolute joint target between tensor-shaped lists and named positions. Tests replay five handoff, seven resource and fifteen action cases. The execution runtime and robot drivers are still proposals.
+**Working today.** The [TLA+ model](spec/Handoff.tla) explores one handoff. The Python kernel [resolves each interface to a subsystem](src/cosi/kernel/resources.py) and [decides who may take control](src/cosi/kernel/step.py). The [command IR](docs/implementation-decision-tree.md#one-bounded-action) translates a single absolute joint target between tensor-shaped lists and named positions. The same Python supervisor drives either a Python or Rust mock executor in a separate process. [Fifteen execution cases](tests/fixtures/execution.json) compare every reply and each mock’s start history. Tests supply the clock. Independent timing and robot drivers are still open.
 
 Read the [architecture](docs/architecture.md) and [command lifecycle](docs/reference/command-lifecycle.md) for the design. Walk through the [first handoff](docs/implementation-decision-tree.md#start-with-the-handoff) and [resource identity](docs/implementation-decision-tree.md#resource-identity), or see [what comes next](docs/implementation-decision-tree.md#build-the-first-shared-robot-trial). See [Contributing](CONTRIBUTING.md) for the review workflow.
 
 ## Check the handoff
 
-Use Pixi and [TLX v0.3.0](https://github.com/tlaplus-x/tlx/releases/tag/v0.3.0) on Linux x86-64. Put the TLX executable on your PATH. The release archive is `tlx-x86_64-unknown-linux-gnu-v0.3.0.tar.gz`. Its SHA-256 is `02f8158864a0c9dd3796ba0d02ffbd37e46a3853830409ca76bb25212140c534`. The recipes verify the extracted binary separately. No JVM or Rust compiler is required.
+Use Pixi and [TLX v0.3.0](https://github.com/tlaplus-x/tlx/releases/tag/v0.3.0) on Linux x86-64. Put the TLX executable on your PATH. The release archive is `tlx-x86_64-unknown-linux-gnu-v0.3.0.tar.gz`. Its SHA-256 is `02f8158864a0c9dd3796ba0d02ffbd37e46a3853830409ca76bb25212140c534`. The recipes verify the extracted binary separately. Install stable Rust with Cargo, Clippy and rustfmt for the full suite. TLX runs without a JVM.
 
 Run the commands below from the repository root. Pixi supplies Python 3.14 and just. The [CI workflow](.github/workflows/check.yml) runs the same locked checks on pushes to main and pull requests.
 
@@ -17,14 +17,17 @@ pixi install --locked
 pixi run --locked just check
 ```
 
-The full check runs Ruff, ty, pytest with the Hypothesis CI profile, and TLX. See the [verification guide](CONTRIBUTING.md#run-the-verification-suite) for the rules and [model guide](spec/AGENTS.md) for the expected counterexamples.
+The full check runs Ruff, ty, Tach, Rust checks, pytest with the Hypothesis CI profile, and TLX. See the [verification guide](CONTRIBUTING.md#run-the-verification-suite) for the rules and [model guide](spec/AGENTS.md) for the expected counterexamples.
 
 | Command | Purpose |
 | --- | --- |
-| `pixi run --locked just format` | Sort imports and format Python files in place. |
+| `pixi run --locked just format` | Sort imports and format Python and Rust files in place. |
 | `pixi run --locked just lint` | Check formatting and lint rules without changing files. |
 | `pixi run --locked just types` | Check source and tests with ty. |
-| `pixi run --locked just test` | Run Python tests. Append `tests/kernel -vv` to see each kernel case. |
+| `pixi run --locked just boundaries` | Check Python module dependencies with Tach. |
+| `pixi run --locked just rust` | Run rustfmt, Clippy and Rust unit tests. |
+| `pixi run --locked just execution` | Replay the [protocol](docs/implementation-decision-tree.md#execution-protocol) against both processes. |
+| `pixi run --locked just test` | Run pytest including both executors. Append `tests/kernel -vv` for just the kernel without Cargo. |
 | `pixi run --locked just verify-tlx` | Check the installed executable against the digest in the [justfile](justfile). |
 | `pixi run --locked just model` | Check only the normal invariants. |
 | `pixi run --locked just controls` | Verify the five expected counterexamples. |

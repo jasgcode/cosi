@@ -1,10 +1,11 @@
 set positional-arguments
 
-check: lint types (test "--hypothesis-profile=ci") model controls
+check: lint types boundaries rust (test "--hypothesis-profile=ci") model controls
 
 format:
     ruff check --select I --fix src tests
     ruff format src tests
+    cargo fmt --all
 
 lint:
     ruff format --check src tests
@@ -12,6 +13,17 @@ lint:
 
 types:
     ty check --error-on-warning src tests
+
+boundaries:
+    tach check --exact
+
+rust:
+    cargo fmt --all -- --check
+    cargo clippy --locked --workspace --all-targets -- -D warnings
+    cargo test --locked --workspace
+
+execution:
+    python -m pytest -q tests/contracts -v
 
 test *args:
     python -m pytest -q "$@"

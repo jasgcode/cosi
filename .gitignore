@@ -1,4 +1,6 @@
 .pixi/
+/target/
+.tach/
 spec/states/
 __pycache__/
 *.py[cod]

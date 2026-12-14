@@ -1,0 +1,12 @@
+source_roots = ["src"]
+root_module = "forbid"
+ignore_type_checking_imports = false
+forbid_circular_dependencies = true
+
+[[modules]]
+path = "cosi.kernel"
+depends_on = []
+
+[[modules]]
+path = "cosi.execution"
+depends_on = ["cosi.kernel"]
