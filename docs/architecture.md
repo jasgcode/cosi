@@ -46,8 +46,16 @@ flowchart TD
 - The executor can refuse previously approved work. Only the supervisor can grant control. The first [Realtime](decisions/0003-realtime-first.md) mock pack will perform the execution checks in a separate process.
 - The controller tracks targets. If it queues work internally, the pack needs a way to enforce the [start checks](reference/command-lifecycle.md#proposed-runtime-rules) there.
 
+## One action in two formats
+
+The [command IR](../src/cosi/kernel/actions.py) describes one absolute joint target in radians with a bounded hold duration. The supervisor supplies a trusted, versioned `JointSpace` with the joint order, position limits, maximum hold, interface and expected subsystem. Give changed semantics a new space ID. The caller can reference that space but cannot redefine it.
+
+The [codecs](../src/cosi/kernel/codecs.py) read and write a single numeric row or a named positions request. Each decoder keeps a read-only snapshot of the input values and returns the same immutable target for equivalent inputs. The snapshot preserves the original joint order. Encoding uses the target and the requested output order. See the [round trip](implementation-decision-tree.md#one-bounded-action).
+
+The caller supplies the current cell and trusted space to `check_action`. It checks that the full space matches, resolves the control interface, verifies its resource and consults the current owner. Conversion alone conveys no authority.
+
 ## What stays open
 
-The proposed command intermediate representation (IR) records what an action means, including resources, units and timing. Keep the original tensor or native request. Reject a conversion that loses required behavior. The encoding and journal storage engine remain open.
+The prototype accepts Python numbers and lists or tuples. Framework tensors, ROS messages, multi-sample trajectories, wire encoding and durable evidence storage remain open.
 
 Reuse backend execution where it meets the contract. Rust is the preferred candidate if COSI needs its own native executor. Use the [integration tree](implementation-decision-tree.md#choose-an-integration) to decide. Neither the model nor the Python mock requires a Rust toolchain.

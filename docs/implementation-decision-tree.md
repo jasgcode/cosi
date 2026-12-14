@@ -73,6 +73,39 @@ Owned(owner='B', generation=8)
 
 Each decision returns a cell snapshot. Pass that snapshot into the next event. Both arm interfaces use the same ownership state. To see why the report names a subsystem, run `pixi run --locked just test -k same_generation_different_resources`. The arm and gripper both expect 8, but the gripper confirms first. Only its grant succeeds until the arm confirms.
 
+## One bounded action
+
+The [fifteen fixtures](../tests/fixtures/actions.json) describe an absolute joint target. The [codecs](../src/cosi/kernel/codecs.py) translate between a single row in the space’s joint order and a request with explicit joint names. Try the following example in a Pixi Python session.
+
+```pycon
+>>> from cosi.kernel.actions import JointSpace
+>>> from cosi.kernel.codecs import decode_tensor, encode_tensor, decode_native, encode_native
+>>> arm = JointSpace(
+...     "arm.absolute.v1", "joint_position", "arm",
+...     ("shoulder", "elbow", "wrist"),
+...     ((-1, 1), (-1.5, 1.5), (-2, 2)), 20_000_000,
+... )
+>>> row = {"space": arm.id, "unit": "rad", "hold_ns": 20_000_000,
+...        "values": [[0.25, -0.5, 0.75]]}
+>>> first = decode_tensor(row, arm)
+>>> names = ("wrist", "shoulder", "elbow")
+>>> named = encode_native(first.action, joint_names=names)
+>>> named["positions"]
+[0.75, 0.25, -0.5]
+>>> second = decode_native(named, arm)
+>>> second.action == first.action
+True
+>>> encode_tensor(second.action) == row
+True
+>>> second.original["joint_names"]
+('wrist', 'shoulder', 'elbow')
+
+```
+
+Here the wrist moves from the third column to the first. Check its value at that intermediate step. If both converters ignored the names, the final row would still match. Native encoding defaults to the space’s order. Supply the original names to reproduce the original ordering.
+
+The [target](../src/cosi/kernel/actions.py) keeps the space, positions in radians and duration. Conversion raises `ActionError` on unknown fields, missing context, invalid limits or loss of a joint. A positions-only request cannot preserve velocities. Recheck access against the current cell with `check_action(cell, actor, first.action, arm)` before considering the request for execution.
+
 ## Choose the next task
 
 ```mermaid
@@ -94,12 +127,12 @@ If meaning is unclear, compare two inputs for the same action. For ownership, sp
 
 ## Build the first shared-robot trial
 
-The handoff and resource checks pass in Python. Next, compare two representations of one bounded action.
+The Python kernel checks handoff, resource identity and one bounded action. Next, trace a command through the execution protocol.
 
 | Stage | Evidence to collect |
 | --- | --- |
 | [Resource identity](#resource-identity) | Verified in Python. Joint and Cartesian control share arm ownership. Camera reads stay independent. |
-| One bounded action | A tensor and a native request for the same joint target agree on units, timing and effective target. Keep both originals. Reject unsupported fields that change the action. |
+| [One bounded action](#one-bounded-action) | Verified in Python. Both input formats agree on the joint targets, units, duration and access decision. Each retains its original evidence. |
 | Execution protocol | Distinguish approval, dispatch, receipt, start and completion. Deliver 42 after retirement and 43 twice. Only 43 starts, once. |
 | [Realtime mock](decisions/0003-realtime-first.md#first-integration-check) | Stall the supervisor. Inspect the mock's independent clock, refusals and starts. Exercise expiry at equality and the revocation gap below. |
 | Journal and replay | Replace the test record with durable decisions before dispatch. Replay the decisions offline. Preserve unknown execution outcomes without contacting a device. |

@@ -1,0 +1,116 @@
+{
+  "space": {
+    "id": "arm.absolute.v1",
+    "interface": "joint_position",
+    "resource": "arm",
+    "joints": ["shoulder", "elbow", "wrist"],
+    "limits_rad": [[-1.0, 1.0], [-1.5, 1.5], [-2.0, 2.0]],
+    "max_hold_ns": 20000000
+  },
+  "initial": {"session": "trial-1", "owner": "A", "generation": 7},
+  "inputs": {
+    "tensor": {
+      "space": "arm.absolute.v1",
+      "unit": "rad",
+      "hold_ns": 20000000,
+      "values": [[0.25, -0.5, 0.75]]
+    },
+    "native": {
+      "space": "arm.absolute.v1",
+      "unit": "rad",
+      "hold_ns": 20000000,
+      "joint_names": ["wrist", "shoulder", "elbow"],
+      "positions": [0.75, 0.25, -0.5]
+    }
+  },
+  "cases": [
+    {
+      "id": "equivalent_tensor_and_native",
+      "expect_positions_rad": [0.25, -0.5, 0.75],
+      "expect_hold_ns": 20000000,
+      "expect_resource": "arm",
+      "expect_access": "allowed"
+    },
+    {
+      "id": "reordered_native_joints",
+      "input": "native",
+      "replace": {"joint_names": ["elbow", "wrist", "shoulder"], "positions": [1.25, -1.75, 0.5]},
+      "expect_positions_rad": [0.5, 1.25, -1.75]
+    },
+    {
+      "id": "wrong_dimension",
+      "input": "tensor",
+      "replace": {"values": [[0.25, -0.5]]},
+      "expect_error": "wrong_dimension"
+    },
+    {
+      "id": "duplicate_joint",
+      "input": "native",
+      "replace": {"joint_names": ["wrist", "shoulder", "wrist"]},
+      "expect_error": "duplicate_joint"
+    },
+    {
+      "id": "unknown_action_space",
+      "input": "tensor",
+      "replace": {"space": "arm.absolute.v2"},
+      "expect_error": "unknown_action_space"
+    },
+    {
+      "id": "nonfinite_target",
+      "input": "tensor",
+      "nonfinite_values": ["NaN", "Infinity", "-Infinity"],
+      "expect_error": "nonfinite_target"
+    },
+    {
+      "id": "out_of_range_target",
+      "input": "native",
+      "replace": {"positions": [0.75, 1.01, -0.5]},
+      "expect_error": "out_of_range_target"
+    },
+    {
+      "id": "unsupported_native_fields",
+      "input": "native",
+      "replace": {"velocities": [0.1, 0.0, 0.0]},
+      "expect_error": "unsupported_fields"
+    },
+    {
+      "id": "mutable_input_snapshot",
+      "input": "tensor",
+      "mutate_first_value_to": 0.9,
+      "expect_positions_rad": [0.25, -0.5, 0.75]
+    },
+    {
+      "id": "unauthorized_resource",
+      "actor": "B",
+      "expect_resource": "arm",
+      "expect_access": "refused"
+    },
+    {
+      "id": "tensor_round_trip",
+      "input": "tensor",
+      "via": ["tensor"]
+    },
+    {
+      "id": "native_round_trip",
+      "input": "native",
+      "via": ["native"]
+    },
+    {
+      "id": "cross_format_round_trip",
+      "input": "tensor",
+      "via": ["native", "tensor"]
+    },
+    {
+      "id": "missing_conversion_context",
+      "input": "tensor",
+      "omit": "space",
+      "expect_error": "missing_conversion_context"
+    },
+    {
+      "id": "irreversible_conversion",
+      "input": "tensor",
+      "encode_joints": ["shoulder", "elbow"],
+      "expect_error": "irreversible_conversion"
+    }
+  ]
+}

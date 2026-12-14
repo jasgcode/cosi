@@ -2,6 +2,12 @@
 
 An approval records permission at a point in time. A start requires separate evidence from the pack. The evaluation harness scores the task independently of both.
 
+## What the kernel checks today
+
+The [action tests](../../tests/kernel/test_actions.py) cover conversion and current access. A positive integer `hold_ns` describes one requested hold interval. The space sets its maximum. The mock fixture uses 20 ms. After the interval, the sample supplies no further targets. Controller behavior at that boundary is still unspecified.
+
+A duration alone gives no start time or permission to dispatch. A future execution protocol must bind an approved target to a session, generation and expiration, then recheck them before work starts.
+
 ## Proposed runtime rules
 
 | Stage | Observable outcome |

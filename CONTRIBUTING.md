@@ -33,11 +33,13 @@ The choice of `>=` belongs in a boundary test. Formatting cannot decide when per
 
 ### pytest and Hypothesis
 
-The Python tests cover the typed package, TLX configuration and the kernel’s [handoff](tests/kernel/test_handoff.py) and [resource](tests/kernel/test_resources.py) rules. Run `pixi run --locked just test` for Python tests alone. To replay a single fixture, use `pixi run --locked just test -k stale_confirmation`.
+The Python tests cover the typed package, TLX configuration and the kernel’s [handoff](tests/kernel/test_handoff.py), [resource](tests/kernel/test_resources.py) and [command conversion](tests/kernel/test_actions.py) rules. Run `pixi run --locked just test` for Python tests alone. To replay a single fixture, use `pixi run --locked just test -k stale_confirmation`.
 
 pytest imports the installed package and discovers tests under `tests/`. A missing Hypothesis plugin, unknown marker, invalid setting, empty parameter set, unexpected pass of an expected failure, or warning fails the run.
 
 Use pytest examples for specific histories. Use Hypothesis to vary inputs around a rule that must always hold. The handoff property varies the starting generation and the number of early grant attempts. Each refusal must preserve the pending transfer. A fresh request after confirmation must succeed. The lost-report case stays separate. The resource property puts two subsystems at the same generation and varies which one confirms first. Only that subsystem can transfer.
+
+The action property varies joint order, positions and hold duration. Check the values under each joint name before decoding the output again. Two converters that both ignore joint order can produce the original vector while sending the wrong target to every joint. Run `pixi run --locked just test tests/kernel/test_actions.py -vv` to see the fifteen shared cases and the additional checks.
 
 `just check` selects Hypothesis's built-in `ci` profile for repeatable generation. `just test` follows the environment profile, normally with a local example database. Use `just test --hypothesis-profile=ci --hypothesis-show-statistics` inside Pixi to inspect generation. Save useful minimized failures as named regression cases. Measure real deadlines with a separate workload.
 
