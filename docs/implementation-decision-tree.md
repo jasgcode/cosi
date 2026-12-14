@@ -140,14 +140,14 @@ If meaning is unclear, compare two inputs for the same action. For ownership, sp
 
 ## Build the first shared-robot trial
 
-The two executors agree on scripted traces. Next, stall the supervisor while the pack’s own clock advances.
+Both executors process queued work while the supervisor stalls. Next, record the decision durably before dispatch and test recovery.
 
 | Stage | Evidence to collect |
 | --- | --- |
 | [Resource identity](#resource-identity) | Verified in Python. Joint and Cartesian control share arm ownership. Camera reads stay independent. |
 | [One bounded action](#one-bounded-action) | Verified in Python. Both input formats agree on the joint targets, units, duration and access decision. Each retains its original evidence. |
 | [Execution protocol](#execution-protocol) | Fifteen scripted cases run against Python and Rust. After retirement, delayed 42 and duplicated 43 produce one start of 43. |
-| [Realtime mock](decisions/0003-realtime-first.md#first-integration-check) | Stall the supervisor. Inspect the mock's independent clock, refusals and starts. Exercise expiry at equality and the revocation gap below. |
+| [Realtime mock](decisions/0003-realtime-first.md#first-integration-check) | Both mocks reject expired work and complete valid work during supervisor silence. Measure the revocation gap separately under load. |
 | Journal and replay | Replace the test record with durable decisions before dispatch. Replay the decisions offline. Preserve unknown execution outcomes without contacting a device. |
 | Combined trial | Run A, B and observer C together. Delay 42, then repeat with a lost retirement report. Measure queue delay, observation age at application, deadline misses and time to the last old effect. |
 
@@ -189,4 +189,4 @@ Suppose the supervisor revokes A at 20 ms. Request 42 reaches the pack at 22 ms.
 
 The `NoStartInRevocationGap` control finds a state after `RevokeA` and before `InvalidateOldGeneration` where request 42 can start next. For the mock, deliver 42 during that interval and inspect the actual start. Work that started before revocation would miss this case.
 
-The [Realtime mock](decisions/0003-realtime-first.md) should advance during a supervisor stall. Its response bound remains open. The model has no clock.
+The [Realtime mock](decisions/0003-realtime-first.md) advances during a supervisor stall. Its response bound remains open. The model has no clock.

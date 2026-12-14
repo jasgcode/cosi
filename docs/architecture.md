@@ -43,7 +43,7 @@ flowchart TD
 
 - The [supervisor](decisions/0001-modular-monolith.md) orders requests and ownership changes. Its shell reads clocks, records decisions and communicates with the pack.
 - The [kernel](decisions/0002-pure-decision-kernel.md) decides what the caller may do. Offline replay runs the same decision logic without contacting a device.
-- The executor can refuse previously approved work. Only the supervisor can grant control. The [two mock executors](implementation-decision-tree.md#execution-protocol) run the same protocol in separate processes for comparison. Each trial uses one executor per resource. The [Realtime](decisions/0003-realtime-first.md) test will give it an independent clock.
+- The executor can refuse previously approved work. Only the supervisor can grant control. The [two mock executors](implementation-decision-tree.md#execution-protocol) run the same protocol in separate processes for comparison. Each trial uses one executor per resource. The [Realtime](decisions/0003-realtime-first.md) scheduler reads the host monotonic clock independently of the supervisor. Scripted tests still pass explicit times.
 - The controller tracks targets. If it queues work internally, the pack needs a way to enforce the [start checks](reference/command-lifecycle.md#proposed-runtime-rules) there.
 
 ## One action in two formats

@@ -2,7 +2,7 @@
 
 COSI explores how multiple agents can share one robot while the world keeps moving. If A loses control with a command still in flight, when can B take over?
 
-**Working today.** The [TLA+ model](spec/Handoff.tla) explores one handoff. The Python kernel [resolves each interface to a subsystem](src/cosi/kernel/resources.py) and [decides who may take control](src/cosi/kernel/step.py). The [command IR](docs/implementation-decision-tree.md#one-bounded-action) translates a single absolute joint target between tensor-shaped lists and named positions. The same Python supervisor drives either a Python or Rust mock executor in a separate process. [Fifteen execution cases](tests/fixtures/execution.json) compare every reply and each mock’s start history. Tests supply the clock. Independent timing and robot drivers are still open.
+**Working today.** The [TLA+ model](spec/Handoff.tla) explores one handoff. The Python kernel [resolves each interface to a subsystem](src/cosi/kernel/resources.py) and [decides who may take control](src/cosi/kernel/step.py). The [command IR](docs/implementation-decision-tree.md#one-bounded-action) translates a single absolute joint target between tensor-shaped lists and named positions. The same Python supervisor drives either a Python or Rust mock executor in a separate process. [Fifteen execution cases](tests/fixtures/execution.json) compare every reply and each mock’s start history. The [Realtime mock](docs/decisions/0003-realtime-first.md) also runs on its own clock through supervisor stalls. Robot drivers remain open.
 
 Read the [architecture](docs/architecture.md) and [command lifecycle](docs/reference/command-lifecycle.md) for the design. Walk through the [first handoff](docs/implementation-decision-tree.md#start-with-the-handoff) and [resource identity](docs/implementation-decision-tree.md#resource-identity), or see [what comes next](docs/implementation-decision-tree.md#build-the-first-shared-robot-trial). See [Contributing](CONTRIBUTING.md) for the review workflow.
 
@@ -27,6 +27,8 @@ The full check runs Ruff, ty, Tach, Rust checks, pytest with the Hypothesis CI p
 | `pixi run --locked just boundaries` | Check Python module dependencies with Tach. |
 | `pixi run --locked just rust` | Run rustfmt, Clippy and Rust unit tests. |
 | `pixi run --locked just execution` | Replay the [protocol](docs/implementation-decision-tree.md#execution-protocol) against both processes. |
+| `pixi run --locked just realtime` | Check independent starts, expiry, duplicates, retirement and stall accounting. |
+| `pixi run --locked just stress` | Run the optional [load sweep](docs/decisions/0003-realtime-first.md#run-a-load-sweep) against Python and release Rust. |
 | `pixi run --locked just test` | Run pytest including both executors. Append `tests/kernel -vv` for just the kernel without Cargo. |
 | `pixi run --locked just verify-tlx` | Check the installed executable against the digest in the [justfile](justfile). |
 | `pixi run --locked just model` | Check only the normal invariants. |

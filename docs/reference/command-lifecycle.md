@@ -22,7 +22,15 @@ Use `pixi run --locked python -m cosi.execution` or `cargo run --locked --quiet 
 
 Supply a nondecreasing `now_ns` on receive, advance and retire. IDs, generations and nanoseconds are unsigned 64-bit integers. Start at or after `not_before_ns` only if the entire hold fits by `expires_ns`. With a 20 ms hold and expiry at 100 ms, 80 ms is valid, 81 ms leaves too little time and 100 ms is expired.
 
-Use increasing IDs across owners in a session and resource. Once received, an identical delivery returns `duplicate`. Changed content for that ID returns `conflict`. Neither queues work. A lost start report leaves the supervisor’s evidence unknown until an execution report arrives. Start history and deduplication live in memory for one short trial. Restart, authenticated transport, durable decisions and independently measured time remain open.
+Use increasing IDs across owners in a session and resource. Once received, an identical delivery returns `duplicate`. Changed content for that ID returns `conflict`. Neither queues work. A lost start report leaves the supervisor’s evidence unknown until an execution report arrives. Start history and deduplication live in memory for one short trial. Restart, authenticated transport and durable decisions remain open.
+
+## Realtime execution
+
+Pass `--realtime` to either executor or use `executor(binary, realtime=True)` in the client. Open the same session. Use the host monotonic clock for command windows. Omit `now_ns` from receive and retire. The worker rejects clock injection and external advance requests.
+
+A receive can include a test-only `delay_ns` to hold the pending slot after receipt. A duplicate cannot change this release time. When the scheduler wakes it checks the actual clock before starting. A running hold finishes at the first observed wake after its nominal end. Its completion can therefore be late even if its start was eligible.
+
+Inspect returns the start history and a timestamped `events` list of autonomous starts, completions and refusals. The scheduler runs independently of pipe reads. Inspection copies the history and can perturb execution. Take snapshots after short runs. See the [stress procedure](../decisions/0003-realtime-first.md#run-a-load-sweep).
 
 ## Proposed runtime rules
 

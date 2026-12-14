@@ -37,6 +37,8 @@ Run `pixi run --locked just boundaries`. [Tach](tach.toml) permits execution cod
 
 Run `pixi run --locked just execution` with stable Rust installed. pytest builds the Rust executable with the locked Cargo dependencies and starts a fresh pair of processes per scenario. Add a shared trace in [execution.json](tests/fixtures/execution.json) for a new rule. Assert the expected replies and actual starts independently of agreement between languages. Run `pixi run --locked just rust` for rustfmt, Clippy and Rust unit tests. Review [Cargo.lock](Cargo.lock) with any crate dependency change.
 
+Run `pixi run --locked just realtime` to check both processes during supervisor silence. Keep exact equality tests on scripted time. Treat [stress measurements](docs/decisions/0003-realtime-first.md#run-a-load-sweep) as local experiments. Keep machine names, results and CPU numbers out of the repository. No throughput threshold gates CI.
+
 ### pytest and Hypothesis
 
 The Python tests cover the typed package, TLX configuration and the kernel’s [handoff](tests/kernel/test_handoff.py), [resource](tests/kernel/test_resources.py) and [command conversion](tests/kernel/test_actions.py) rules. Run `pixi run --locked just test tests/kernel` for kernel tests alone. To replay a single fixture, use `pixi run --locked just test -k stale_confirmation`.

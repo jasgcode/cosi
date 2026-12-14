@@ -1,0 +1,147 @@
+use super::{Command, Config, Pack, Request, invalid, named_command};
+use rustix::time::{ClockId, clock_gettime};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
+use std::thread;
+use std::time::Duration;
+
+fn now_ns() -> u64 {
+    let t = clock_gettime(ClockId::Monotonic);
+    t.tv_sec as u64 * 1_000_000_000 + t.tv_nsec as u64
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+enum Live {
+    Open(Config),
+    Receive {
+        #[serde(default)]
+        delay_ns: u64,
+        #[serde(deserialize_with = "named_command")]
+        command: Command,
+    },
+    Retire {
+        session: String,
+        resource: String,
+        generation: u64,
+    },
+    Inspect {},
+}
+
+struct Scheduler {
+    pack: Pack,
+    release: u64,
+    events: Vec<Value>,
+}
+
+impl Scheduler {
+    fn due(&self) -> Option<u64> {
+        if let Some((_, end)) = self.pack.running {
+            return Some(end);
+        }
+        self.pack
+            .pending
+            .map(|id| self.release.max(self.pack.seen[&id].not_before_ns))
+    }
+
+    fn advance(&mut self) -> Option<Duration> {
+        while let Some(due) = self.due() {
+            let now = now_ns();
+            if due > now {
+                return Some(Duration::from_nanos(due - now).min(Duration::from_secs(60)));
+            }
+            self.events
+                .push(self.pack.handle(Request::Advance { now_ns: now }));
+        }
+        None
+    }
+
+    fn handle(&mut self, request: Live) -> Value {
+        match request {
+            Live::Open(_) => invalid(),
+            Live::Inspect {} => {
+                let mut result = self.pack.handle(Request::Inspect {});
+                result["events"] = json!(self.events);
+                result
+            }
+            Live::Receive { delay_ns, command } => {
+                let time = now_ns();
+                let Some(release) = time.checked_add(delay_ns) else {
+                    return invalid();
+                };
+                let reply = self.pack.handle(Request::Receive {
+                    now_ns: time,
+                    command,
+                });
+                if reply["event"] == "received" {
+                    self.release = release;
+                }
+                reply
+            }
+            Live::Retire {
+                session,
+                resource,
+                generation,
+            } => self.pack.handle(Request::Retire {
+                now_ns: now_ns(),
+                session,
+                resource,
+                generation,
+            }),
+        }
+    }
+
+    fn run(mut self, requests: Receiver<Live>, replies: Sender<Value>) {
+        loop {
+            let request = match self.advance() {
+                Some(timeout) => match requests.recv_timeout(timeout) {
+                    Ok(req) => req,
+                    Err(RecvTimeoutError::Timeout) => continue,
+                    Err(RecvTimeoutError::Disconnected) => return,
+                },
+                None => match requests.recv() {
+                    Ok(req) => req,
+                    Err(_) => return,
+                },
+            };
+            self.advance();
+            if replies.send(self.handle(request)).is_err() {
+                return;
+            }
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct Realtime(Option<(Sender<Live>, Receiver<Value>)>);
+
+impl Realtime {
+    pub fn exchange(&mut self, line: &str) -> Value {
+        let Ok(request) = serde_json::from_str::<Live>(line) else {
+            return invalid();
+        };
+        if let Some((requests, replies)) = &self.0 {
+            requests.send(request).expect("scheduler stopped");
+            return replies.recv().expect("missing executor reply");
+        }
+        let Live::Open(config) = request else {
+            return invalid();
+        };
+        let Some(pack) = Pack::new(config) else {
+            return invalid();
+        };
+        let (tx, rx) = channel();
+        let (reply, result) = channel();
+        thread::spawn(move || {
+            Scheduler {
+                pack,
+                release: 0,
+                events: vec![],
+            }
+            .run(rx, reply)
+        });
+        self.0 = Some((tx, result));
+        json!({"event":"opened"})
+    }
+}

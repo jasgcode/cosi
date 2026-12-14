@@ -25,6 +25,13 @@ rust:
 execution:
     python -m pytest -q tests/contracts -v
 
+realtime:
+    python -m pytest -v tests/realtime
+
+stress *args:
+    cargo build --locked --quiet --release -p cosi-executor
+    python -m cosi.execution.stress "$@"
+
 test *args:
     python -m pytest -q "$@"
 

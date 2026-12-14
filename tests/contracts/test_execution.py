@@ -1,6 +1,4 @@
 import json
-import os
-import subprocess
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -29,19 +27,6 @@ SPACE = JointSpace(**json.loads((FIXTURES / "actions.json").read_text())["space"
 INITIAL = SCENARIOS["initial"]
 MS = 1_000_000
 ACTION = JointTarget(SPACE, tuple(INITIAL["positions_rad"]), INITIAL["hold_ms"] * MS)
-
-
-@pytest.fixture(scope="session")
-def binary() -> Path:
-    subprocess.run(
-        ["cargo", "build", "--locked", "--quiet", "-p", "cosi-executor"],
-        cwd=ROOT,
-        check=True,
-    )
-    return (
-        Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target"))
-        / "debug/cosi-executor"
-    )
 
 
 @pytest.fixture

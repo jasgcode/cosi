@@ -1,11 +1,22 @@
-use cosi_executor::Session;
+use cosi_executor::{Session, realtime::Realtime};
 use std::io::{self, Write};
 
 fn main() -> io::Result<()> {
-    let mut session = Session::default();
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    let mut scripted = Session::default();
+    let mut live = Realtime::default();
     let mut output = io::stdout().lock();
+    if !args.is_empty() && args != ["--realtime"] {
+        return Err(io::Error::other("usage: cosi-executor [--realtime]"));
+    }
     for line in io::stdin().lines() {
-        writeln!(output, "{}", session.exchange(&line?))?;
+        let line = line?;
+        let response = if args.is_empty() {
+            scripted.exchange(&line)
+        } else {
+            live.exchange(&line)
+        };
+        writeln!(output, "{response}")?;
         output.flush()?;
     }
     Ok(())

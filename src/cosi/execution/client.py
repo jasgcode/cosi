@@ -12,8 +12,12 @@ type Exchange = Callable[[Message], Message]
 
 
 @contextmanager
-def executor(binary: Path | None = None) -> Generator[Exchange]:
+def executor(
+    binary: Path | None = None, *, realtime: bool = False
+) -> Generator[Exchange]:
     args = [str(binary)] if binary else [sys.executable, "-m", "cosi.execution"]
+    if realtime:
+        args.append("--realtime")
     with subprocess.Popen(
         args, stdin=subprocess.PIPE, stdout=subprocess.PIPE
     ) as worker:
