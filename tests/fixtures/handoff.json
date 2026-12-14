@@ -1,0 +1,65 @@
+{
+  "initial": {
+    "resource": "arm",
+    "owner": "A",
+    "generation": 7,
+    "request_in_flight": 42
+  },
+  "cases": [
+    {
+      "id": "before_confirmation",
+      "steps": [
+        {
+          "event": {"type": "revoke", "owner": "A"},
+          "expect_owner": "transferring"
+        },
+        {
+          "event": {"type": "request_grant", "candidate": "B"},
+          "expect_owner": "transferring",
+          "expect_grant": false
+        }
+      ]
+    },
+    {
+      "id": "confirmed_retirement",
+      "steps": [
+        {
+          "event": {"type": "revoke", "owner": "A"},
+          "expect_owner": "transferring"
+        },
+        {
+          "event": {"type": "retirement_confirmed", "installed_generation": 8},
+          "expect_owner": "transferring"
+        },
+        {
+          "event": {"type": "request_grant", "candidate": "B"},
+          "expect_owner": "B",
+          "expect_grant": true
+        }
+      ]
+    },
+    {
+      "id": "lost_confirmation",
+      "steps": [
+        {
+          "event": {"type": "revoke", "owner": "A"},
+          "expect_owner": "transferring"
+        },
+        {
+          "drop": {"type": "retirement_confirmed", "installed_generation": 8},
+          "expect_owner": "transferring"
+        },
+        {
+          "event": {"type": "request_grant", "candidate": "B"},
+          "expect_owner": "transferring",
+          "expect_grant": false
+        },
+        {
+          "event": {"type": "request_grant", "candidate": "B"},
+          "expect_owner": "transferring",
+          "expect_grant": false
+        }
+      ]
+    }
+  ]
+}
