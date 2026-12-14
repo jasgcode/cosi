@@ -1,12 +1,14 @@
 # 0002. Make decisions replayable
 
-**Status** Proposed for the first runtime.
+**Status** Implemented for [ownership handoff](../../src/cosi/kernel/step.py). Timed decisions and journal replay remain proposed.
 
 ## Decision
 
 The kernel is a pure function. Given the same state, event, time, and configuration, the same build must return the same decision and next state.
 
-The shell reads clocks and devices. It records the inputs and decision before dispatch. Offline replay feeds those inputs back to the kernel without sending commands to a pack.
+The handoff rule needs only the current state and one event. The caller supplies the chosen successor when it revokes the owner. The [tests](../../tests/kernel/test_handoff.py) pass immutable values to `step` and use the returned state for the next event.
+
+The proposed shell reads clocks and devices. It records the inputs and decision before dispatch. Offline replay feeds those inputs back to the kernel without sending commands to a pack.
 
 ## Why the clock is an input
 

@@ -31,7 +31,9 @@ A **generation** identifies one period of ownership. The [TLA+ model](../../spec
 | Request 42 arrives after the grant. | The pack rejects 42 because it carries generation 7. |
 | B's valid request 43 reaches the pack. | The mock starts 43. |
 
-The shell verifies the pack’s identity. The kernel matches the report to the pending session, resource and exact target generation. A report that installed 7 says nothing about whether work under 7 has ended. The model fixes one session and one resource, so only the generation varies.
+The [Python kernel](../../src/cosi/kernel/step.py) assumes one trusted session and one resource. It compares the reported generation with the target reserved at revocation. A report that installed 7 says nothing about whether work under 7 has ended. The future shell must verify the pack’s identity and bind reports to the correct session and resource before calling the kernel.
+
+**Python boundary case.** A report ahead of the target blocks the pending transfer, even if a matching report arrived earlier. A subsequent report for the target cannot clear that block. The model covers only generations 7 and 8. Recovery after a disagreement remains open.
 
 For this ordering, the proposed mock should record exactly one start, `[43]`. If 42 arrives before invalidation and starts, it must end before B takes control.
 

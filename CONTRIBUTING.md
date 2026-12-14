@@ -33,11 +33,11 @@ The choice of `>=` belongs in a boundary test. Formatting cannot decide when per
 
 ### pytest and Hypothesis
 
-The current tests cover the typed package and TLX configuration. The first kernel property belongs with the first implementation. Run `pixi run --locked just test` for Python tests alone. To select one case, use `pixi run --locked just test -k generation`.
+The Python tests cover the typed package, TLX configuration and [handoff kernel](tests/kernel/test_handoff.py). Run `pixi run --locked just test` for Python tests alone. To replay a single fixture, use `pixi run --locked just test -k stale_confirmation`.
 
 pytest imports the installed package and discovers tests under `tests/`. A missing Hypothesis plugin, unknown marker, invalid setting, empty parameter set, unexpected pass of an expected failure, or warning fails the run.
 
-Use pytest examples for specific histories. Use Hypothesis to vary inputs around a rule that must always hold. For the first kernel test, generate different numbers of grant attempts while B waits for confirmation. Check after every attempt that B still lacks authority. Then deliver confirmation and check that B’s next fresh request succeeds. Keep the lost-report case separate.
+Use pytest examples for specific histories. Use Hypothesis to vary inputs around a rule that must always hold. The handoff property varies the starting generation and the number of early grant attempts. Each refusal must preserve the pending transfer. A fresh request after confirmation must succeed. The lost-report case stays separate.
 
 `just check` selects Hypothesis's built-in `ci` profile for repeatable generation. `just test` follows the environment profile, normally with a local example database. Use `just test --hypothesis-profile=ci --hypothesis-show-statistics` inside Pixi to inspect generation. Save useful minimized failures as named regression cases. Measure real deadlines with a separate workload.
 

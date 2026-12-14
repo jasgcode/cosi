@@ -4,16 +4,32 @@ Pick one claim about a command. Follow the tree to a task, then repeat with the 
 
 ## Start with the handoff
 
-The [command lifecycle](reference/command-lifecycle.md#ownership-transfer) defines the handoff. [TLX](../README.md#check-the-handoff) checks event order. The first [kernel](decisions/0002-pure-decision-kernel.md) test should answer one question. Can B take control only after the supervisor receives confirmation?
+The [Python kernel](../src/cosi/kernel/step.py) answers one question for one resource. Can the selected successor take control now? Each call to `step(state, event)` returns a decision and the state for the next call. No clock, I/O or device connection is needed.
 
-1. Run `pixi run --locked just check` for the [Python suite](../CONTRIBUTING.md#run-the-verification-suite), handoff model and five controls.
-2. Load each [shared handoff case](../tests/fixtures/handoff.json) from a fresh copy of `initial`. In `tests/kernel/test_handoff.py`, check `expect_owner` after each step, `expect_grant` on each grant attempt and `expect_report` when present.
-3. [Verify the failure](../CONTRIBUTING.md#test-a-behavior-change-first) before implementing the transition in `src/cosi/kernel/step.py`. An import error only tells you that setup is incomplete.
-4. Rerun `just check` inside Pixi. Use Hypothesis to vary how many times B asks before confirmation. Refuse every early attempt. After confirmation, grant a fresh request from B.
+Run `pixi run --locked just test tests/kernel -vv` to see the cases by name. Try the [stale confirmation](../tests/fixtures/handoff.json) in a Pixi Python session.
+
+```pycon
+>>> from cosi.kernel.step import Owned, RequestGrant, RetirementConfirmed, Revoke, step
+>>> pending = step(Owned("A", 7), Revoke("A", successor="B")).state
+>>> stale = step(pending, RetirementConfirmed(7))
+>>> stale.outcome
+'stale'
+>>> early = step(stale.state, RequestGrant("B"))
+>>> early.outcome
+'refused'
+>>> ready = step(early.state, RetirementConfirmed(8))
+>>> ready.state
+Transferring(successor='B', target_generation=8, status='confirmed')
+>>> step(ready.state, RequestGrant("B")).state
+Owned(owner='B', generation=8)
+
+```
+
+The [test harness](../tests/kernel/test_handoff.py) starts each case with a fresh owner and generation. The [model](../spec/Handoff.tla) fixes B as the successor, so the harness supplies B at revocation. Request 42 belongs to the execution scenario. The kernel relies on the pack’s retirement report to account for outstanding work.
 
 ### Read the fixture
 
-The [model](../spec/Handoff.tla) uses `transferring` while neither agent can receive new approvals. A's previously dispatched request 42 may still be in flight. Confirmation makes B eligible. Only a separate grant changes the owner to B.
+The model uses `transferring` while neither agent can receive new approvals. A's previously dispatched request 42 may still be in flight. Confirmation makes B eligible. Only a separate grant changes the owner to B.
 
 | Case | Expected outcome |
 | --- | --- |
@@ -50,7 +66,7 @@ If meaning is unclear, compare two inputs for the same action. For ownership, sp
 
 ## Build the first shared-robot trial
 
-After the kernel handoff passes, extend the same example in this order. Each row describes a proposed test.
+The handoff checks pass. Next, test resource identity before extending the same example in this order. Each row describes a proposed test.
 
 | Stage | Evidence to collect |
 | --- | --- |
