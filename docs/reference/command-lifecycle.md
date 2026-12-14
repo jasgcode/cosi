@@ -31,7 +31,9 @@ A **generation** identifies one period of ownership. The [TLA+ model](../../spec
 | Request 42 arrives after the grant. | The pack rejects 42 because it carries generation 7. |
 | B's valid request 43 reaches the pack. | The mock starts 43. |
 
-The [Python kernel](../../src/cosi/kernel/step.py) assumes one trusted session and one resource. It compares the reported generation with the target reserved at revocation. A report that installed 7 says nothing about whether work under 7 has ended. The future shell must verify the pack’s identity and bind reports to the correct session and resource before calling the kernel.
+The [cell](../../src/cosi/kernel/resources.py) checks the report’s session and selects the named subsystem. The [handoff kernel](../../src/cosi/kernel/step.py) compares the installed generation with that subsystem’s pending target. A gripper report for 8 cannot confirm the arm, even if both are waiting for 8. The future shell must authenticate the reporting pack and verify which subsystems it may speak for.
+
+An allowed access check answers who may use an interface now. Command validation, dispatch and evidence of motion remain separate.
 
 **Python boundary case.** A report ahead of the target blocks the pending transfer, even if a matching report arrived earlier. A subsequent report for the target cannot clear that block. The model covers only generations 7 and 8. Recovery after a disagreement remains open.
 

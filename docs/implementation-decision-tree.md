@@ -45,6 +45,34 @@ Pass only `event` to the kernel. The event name `retirement_confirmed` describes
 
 A `drop` step tells the test harness to discard the report without calling the kernel. Check that ownership stays unchanged. These cases describe supervisor decisions. Test actual starts separately in the mock.
 
+## Resource identity
+
+Run `pixi run --locked just test tests/kernel/test_resources.py -vv` to replay the [seven cases](../tests/fixtures/resources.json) and the [boundary and generated tests](../tests/kernel/test_resources.py). Try this example in a Pixi Python session.
+
+```pycon
+>>> from cosi.kernel.resources import Cell, Interface, ResourceMap, check_access, confirm_retirement, handoff
+>>> from cosi.kernel.step import Owned, RequestGrant, Revoke
+>>> interfaces = (
+...     Interface("joint", "arm", "control"),
+...     Interface("pose", "arm", "control"),
+...     Interface("rgb", "camera", "observe"),
+... )
+>>> resources = ResourceMap("trial", interfaces, {"camera": frozenset({"C"})})
+>>> cell = Cell(resources, {"arm": Owned("A", 7)})
+>>> pending = handoff(cell, "joint", Revoke("A", "B")).cell
+>>> handoff(pending, "pose", RequestGrant("B")).outcome
+'refused'
+>>> check_access(pending, "rgb", "C", "observe").outcome
+'allowed'
+>>> ready = confirm_retirement(pending, "trial", "arm", 8).cell
+>>> granted = handoff(ready, "pose", RequestGrant("B")).cell
+>>> granted.ownership["arm"]
+Owned(owner='B', generation=8)
+
+```
+
+Each decision returns a cell snapshot. Pass that snapshot into the next event. Both arm interfaces use the same ownership state. To see why the report names a subsystem, run `pixi run --locked just test -k same_generation_different_resources`. The arm and gripper both expect 8, but the gripper confirms first. Only its grant succeeds until the arm confirms.
+
 ## Choose the next task
 
 ```mermaid
@@ -66,11 +94,11 @@ If meaning is unclear, compare two inputs for the same action. For ownership, sp
 
 ## Build the first shared-robot trial
 
-The handoff checks pass. Next, test resource identity before extending the same example in this order. Each row describes a proposed test.
+The handoff and resource checks pass in Python. Next, compare two representations of one bounded action.
 
 | Stage | Evidence to collect |
 | --- | --- |
-| Resource identity | A requests joint control and B requests Cartesian control of the same arm. They compete for one resource. C can still read the camera. |
+| [Resource identity](#resource-identity) | Verified in Python. Joint and Cartesian control share arm ownership. Camera reads stay independent. |
 | One bounded action | A tensor and a native request for the same joint target agree on units, timing and effective target. Keep both originals. Reject unsupported fields that change the action. |
 | Execution protocol | Distinguish approval, dispatch, receipt, start and completion. Deliver 42 after retirement and 43 twice. Only 43 starts, once. |
 | [Realtime mock](decisions/0003-realtime-first.md#first-integration-check) | Stall the supervisor. Inspect the mock's independent clock, refusals and starts. Exercise expiry at equality and the revocation gap below. |

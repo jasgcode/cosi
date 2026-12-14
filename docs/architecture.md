@@ -10,6 +10,18 @@ A **cell** groups resources that need a common order for competing requests. A c
 
 Each swarm can plan independently. The harness runs and scores the trial. Swarm membership alone grants no control over the robot.
 
+### Resource identity
+
+The [resource map](../src/cosi/kernel/resources.py) fixes each interface’s subsystem and access mode for one session. The cell keeps one ownership state per controlled subsystem and separate reader permissions. An agent names an interface. The supervisor looks up the resource. A bare resource name has no special meaning as an interface.
+
+| Interface | Subsystem | Permission checked |
+| --- | --- | --- |
+| `joint_position`, `cartesian_pose` | Arm | Current arm owner |
+| `gripper_position` | Gripper | Current gripper owner |
+| `wrist_rgb` | Camera | Authorized camera reader |
+
+This trades joint-level concurrency for a single handoff rule across control modes. Configuration must group competing interfaces correctly. The kernel cannot infer physical overlap or grant multiple resources atomically. The [worked example](implementation-decision-tree.md#resource-identity) shows how to route an event.
+
 ## How a command reaches the arm
 
 ```mermaid

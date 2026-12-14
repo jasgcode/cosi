@@ -1,0 +1,165 @@
+{
+  "initial": {
+    "session": "trial-1",
+    "interfaces": [
+      {"name": "joint_position", "resource": "arm", "mode": "control"},
+      {"name": "cartesian_pose", "resource": "arm", "mode": "control"},
+      {"name": "gripper_position", "resource": "gripper", "mode": "control"},
+      {"name": "wrist_rgb", "resource": "camera", "mode": "observe"}
+    ],
+    "ownership": {
+      "arm": {"owner": "A", "generation": 7},
+      "gripper": {"owner": "D", "generation": 7}
+    },
+    "readers": {"camera": ["C"]}
+  },
+  "cases": [
+    {
+      "id": "same_resource_different_interfaces",
+      "steps": [
+        {
+          "event": {"type": "control", "interface": "joint_position", "actor": "A"},
+          "expect_resource": "arm", "expect_outcome": "allowed"
+        },
+        {
+          "event": {"type": "control", "interface": "cartesian_pose", "actor": "B"},
+          "expect_resource": "arm", "expect_outcome": "refused"
+        },
+        {
+          "event": {"type": "revoke", "interface": "joint_position", "owner": "A", "successor": "B"},
+          "expect_resource": "arm", "expect_outcome": "revoked"
+        },
+        {
+          "event": {"type": "request_grant", "interface": "cartesian_pose", "candidate": "B"},
+          "expect_resource": "arm", "expect_outcome": "refused"
+        },
+        {
+          "event": {"type": "retirement_confirmed", "session": "trial-1", "resource": "arm", "installed_generation": 8},
+          "expect_resource": "arm", "expect_outcome": "confirmed"
+        },
+        {
+          "event": {"type": "request_grant", "interface": "cartesian_pose", "candidate": "B"},
+          "expect_resource": "arm", "expect_outcome": "granted"
+        },
+        {
+          "event": {"type": "control", "interface": "joint_position", "actor": "A"},
+          "expect_resource": "arm", "expect_outcome": "refused"
+        },
+        {
+          "event": {"type": "control", "interface": "joint_position", "actor": "B"},
+          "expect_resource": "arm", "expect_outcome": "allowed"
+        }
+      ]
+    },
+    {
+      "id": "independent_resources",
+      "steps": [
+        {
+          "event": {"type": "revoke", "interface": "joint_position", "owner": "A", "successor": "B"},
+          "expect_resource": "arm", "expect_outcome": "revoked"
+        },
+        {
+          "event": {"type": "control", "interface": "joint_position", "actor": "A"},
+          "expect_resource": "arm", "expect_outcome": "refused"
+        },
+        {
+          "event": {"type": "control", "interface": "gripper_position", "actor": "D"},
+          "expect_resource": "gripper", "expect_outcome": "allowed"
+        },
+        {
+          "event": {"type": "control", "interface": "gripper_position", "actor": "A"},
+          "expect_resource": "gripper", "expect_outcome": "refused"
+        }
+      ]
+    },
+    {
+      "id": "observer_during_transfer",
+      "steps": [
+        {
+          "event": {"type": "revoke", "interface": "joint_position", "owner": "A", "successor": "B"},
+          "expect_resource": "arm", "expect_outcome": "revoked"
+        },
+        {
+          "event": {"type": "observe", "interface": "wrist_rgb", "actor": "C"},
+          "expect_resource": "camera", "expect_outcome": "allowed"
+        },
+        {
+          "event": {"type": "control", "interface": "cartesian_pose", "actor": "C"},
+          "expect_resource": "arm", "expect_outcome": "refused"
+        }
+      ]
+    },
+    {
+      "id": "wrong_resource_confirmation",
+      "steps": [
+        {
+          "event": {"type": "revoke", "interface": "joint_position", "owner": "A", "successor": "B"},
+          "expect_resource": "arm", "expect_outcome": "revoked"
+        },
+        {
+          "event": {"type": "retirement_confirmed", "session": "trial-1", "resource": "gripper", "installed_generation": 8},
+          "expect_resource": "gripper", "expect_outcome": "ignored"
+        },
+        {
+          "event": {"type": "request_grant", "interface": "cartesian_pose", "candidate": "B"},
+          "expect_resource": "arm", "expect_outcome": "refused"
+        }
+      ]
+    },
+    {
+      "id": "unknown_interface",
+      "steps": [
+        {
+          "event": {"type": "control", "interface": "arm", "actor": "A"},
+          "expect_resource": null, "expect_outcome": "unknown_interface"
+        }
+      ]
+    },
+    {
+      "id": "unauthorized_observer",
+      "steps": [
+        {
+          "event": {"type": "observe", "interface": "wrist_rgb", "actor": "A"},
+          "expect_resource": "camera", "expect_outcome": "refused"
+        },
+        {
+          "event": {"type": "control", "interface": "wrist_rgb", "actor": "C"},
+          "expect_resource": "camera", "expect_outcome": "wrong_mode"
+        }
+      ]
+    },
+    {
+      "id": "same_generation_different_resources",
+      "steps": [
+        {
+          "event": {"type": "revoke", "interface": "joint_position", "owner": "A", "successor": "B"},
+          "expect_resource": "arm", "expect_outcome": "revoked"
+        },
+        {
+          "event": {"type": "revoke", "interface": "gripper_position", "owner": "D", "successor": "B"},
+          "expect_resource": "gripper", "expect_outcome": "revoked"
+        },
+        {
+          "event": {"type": "retirement_confirmed", "session": "trial-1", "resource": "gripper", "installed_generation": 8},
+          "expect_resource": "gripper", "expect_outcome": "confirmed"
+        },
+        {
+          "event": {"type": "request_grant", "interface": "cartesian_pose", "candidate": "B"},
+          "expect_resource": "arm", "expect_outcome": "refused"
+        },
+        {
+          "event": {"type": "request_grant", "interface": "gripper_position", "candidate": "B"},
+          "expect_resource": "gripper", "expect_outcome": "granted"
+        },
+        {
+          "event": {"type": "retirement_confirmed", "session": "trial-1", "resource": "arm", "installed_generation": 8},
+          "expect_resource": "arm", "expect_outcome": "confirmed"
+        },
+        {
+          "event": {"type": "request_grant", "interface": "cartesian_pose", "candidate": "B"},
+          "expect_resource": "arm", "expect_outcome": "granted"
+        }
+      ]
+    }
+  ]
+}

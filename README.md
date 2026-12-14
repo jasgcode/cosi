@@ -2,9 +2,9 @@
 
 COSI explores how multiple agents can share one robot while the world keeps moving. If A loses control with a command still in flight, when can B take over?
 
-**Working today.** The [TLA+ model](spec/Handoff.tla) explores the handoff. The [Python decision kernel](src/cosi/kernel/step.py) decides who may take control of one resource. [Tests](tests/kernel/test_handoff.py) replay five shared cases and generate additional histories. The execution runtime and robot drivers are still proposals.
+**Working today.** The [TLA+ model](spec/Handoff.tla) explores one handoff. The Python kernel [resolves each interface to a subsystem](src/cosi/kernel/resources.py) and [decides who may take control](src/cosi/kernel/step.py). Tests replay five handoff cases and seven resource cases, then generate additional histories. The execution runtime and robot drivers are still proposals.
 
-Read the [architecture](docs/architecture.md) and [command lifecycle](docs/reference/command-lifecycle.md) for the design. Walk through the [first handoff](docs/implementation-decision-tree.md#start-with-the-handoff) or see [what comes next](docs/implementation-decision-tree.md#build-the-first-shared-robot-trial). See [Contributing](CONTRIBUTING.md) for the review workflow.
+Read the [architecture](docs/architecture.md) and [command lifecycle](docs/reference/command-lifecycle.md) for the design. Walk through the [first handoff](docs/implementation-decision-tree.md#start-with-the-handoff) and [resource identity](docs/implementation-decision-tree.md#resource-identity), or see [what comes next](docs/implementation-decision-tree.md#build-the-first-shared-robot-trial). See [Contributing](CONTRIBUTING.md) for the review workflow.
 
 ## Check the handoff
 
@@ -24,7 +24,7 @@ The full check runs Ruff, ty, pytest with the Hypothesis CI profile, and TLX. Se
 | `pixi run --locked just format` | Sort imports and format Python files in place. |
 | `pixi run --locked just lint` | Check formatting and lint rules without changing files. |
 | `pixi run --locked just types` | Check source and tests with ty. |
-| `pixi run --locked just test` | Run Python tests. Append `tests/kernel -vv` to see each handoff case. |
+| `pixi run --locked just test` | Run Python tests. Append `tests/kernel -vv` to see each handoff and resource case. |
 | `pixi run --locked just verify-tlx` | Check the installed executable against the digest in the [justfile](justfile). |
 | `pixi run --locked just model` | Check only the normal invariants. |
 | `pixi run --locked just controls` | Verify the five expected counterexamples. |
