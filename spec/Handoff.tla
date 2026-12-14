@@ -70,5 +70,7 @@ StartNeedsGrant == started43 => owner = "B"
 \* These are intentionally false properties for witnessing reachable cases.
 NoLostReport == report # "lost"
 NoSuccessfulHandoff == ~(started43 /\ request42 = "rejected")
-NoStartDuringTransfer == ~(owner = "transferring" /\ request42 = "running")
+NoStartInRevocationGap ==
+    ~(owner = "transferring" /\ generation = 7 /\ request42 = "in flight"
+      /\ ENABLED (Next /\ request42' = "running"))
 ============================================================================

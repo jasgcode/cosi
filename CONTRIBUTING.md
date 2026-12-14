@@ -15,6 +15,38 @@ Use the [engineering task form](https://github.com/jasgcode/cosi/issues/new?temp
 
 For documentation or configuration changes, validate the affected links, examples or workflow directly. Keep the full check passing.
 
+## Run the verification suite
+
+Use `pixi run --locked just check` before handoff. CI runs the same recipe. The checks read the source without rewriting it. Run `pixi run --locked just format` when you want Ruff to sort imports and format files.
+
+### Ruff and ty
+
+[The Python configuration](pyproject.toml) targets Python 3.14. Ruff formats with four spaces, double quotes and an 88-column target. It can leave a long line intact. For example, Ruff turns `expired=now_ns>=deadline_ns` into `expired = now_ns >= deadline_ns`.
+
+The choice of `>=` belongs in a boundary test. Formatting cannot decide when permission expires.
+
+| Check | What fails |
+| --- | --- |
+| `just lint` | Formatting drift, unsorted or unused imports, common mistakes such as mutable defaults, outdated Python syntax and unused suppressions. Selected annotation rules cover regular parameters and public and private function returns. |
+| Kernel lint rule `TID251` | Direct use of selected clocks, random values, SQLite or sockets under `src/cosi/kernel/`. Pass recorded inputs from the shell. Review other side effects separately. |
+| `just types` | ty errors and warnings in `src` and `tests`. For example, a string passed to an integer parameter fails. External data still needs runtime validation. |
+
+### pytest and Hypothesis
+
+The current tests cover the typed package and TLX configuration. The first kernel property belongs with the first implementation. Run `pixi run --locked just test` for Python tests alone. To select one case, use `pixi run --locked just test -k generation`.
+
+pytest imports the installed package and discovers tests under `tests/`. A missing Hypothesis plugin, unknown marker, invalid setting, empty parameter set, unexpected pass of an expected failure, or warning fails the run.
+
+Use pytest examples for specific histories. Use Hypothesis to vary inputs around a rule that must always hold. For the first kernel test, generate different numbers of grant attempts while B waits for confirmation. Check after every attempt that B still lacks authority. Keep the successful handoff as a separate example so refusing every request cannot pass.
+
+`just check` selects Hypothesis's built-in `ci` profile for repeatable generation. `just test` follows the environment profile, normally with a local example database. Use `just test --hypothesis-profile=ci --hypothesis-show-statistics` inside Pixi to inspect generation. Save useful minimized failures as named regression cases. Measure real deadlines with a separate workload.
+
+### TLX
+
+The [model check](README.md#check-the-handoff) explores possible event orders. The controls require particular counterexamples so a model that silently drops a critical case fails the suite. The [configuration tests](tests/test_model_configs.py) require all three handoff invariants and check that the broken case changes only generation enforcement.
+
+If a control fails, inspect the named property and trace first. Keep the model and controls independent of the Python runtime.
+
 ## Start from a published main
 
 For a fresh clone use `jj git clone https://github.com/jasgcode/cosi.git`. In an existing Git checkout without jj, run `jj git init --colocate .` once. Check your author identity with `jj config get user.name` and `jj config get user.email`. Set either missing value with `jj config set --repo` and the key and value.
@@ -64,7 +96,7 @@ Apply the `no-comments` skill to changed code before handoff. If unavailable, ap
 
 ## Maintain the toolchain
 
-Keep shared commands in the [justfile](justfile). For dependency changes, edit [pixi.toml](pixi.toml), run `pixi install` and review the [lockfile](pixi.lock) diff. For a native TLX upgrade, update the archive version and checksum in the [README](README.md#check-the-handoff) and [CI workflow](.github/workflows/check.yml) together with the executable digest in the justfile. Keep verification Java-free and rerun all three controls.
+Keep shared commands in the [justfile](justfile). For dependency changes, edit [pixi.toml](pixi.toml), run `pixi install` and review the [lockfile](pixi.lock) diff. For a native TLX upgrade, update the archive version and checksum in the [README](README.md#check-the-handoff) and [CI workflow](.github/workflows/check.yml) together with the executable digest in the justfile. Keep verification Java-free and rerun all four controls.
 
 Update existing Markdown in place when behavior or tooling changes. Use relative links. Keep generated environments and model search output out of Git.
 
@@ -74,4 +106,4 @@ The checkout currently models a handoff. Add implementation checks as each compo
 
 - **Supervisor.** Use typed Python 3.14. Pass state, time and events to a pure decision function. The shell reads clocks, writes storage and dispatches commands. Preserve native inputs and policy tensors when converting them to typed commands.
 - **Mock first.** Exercise handoffs with a mock that keeps advancing when the supervisor stalls. Measure observation age at application and time from revocation to the last old effect under load. Keep ROS 2 and simulators in backend packs. The controller handles fast tracking.
-- **Verification.** Convert model counterexamples into pytest regression cases. Use Hypothesis for generated histories, Ruff for formatting and linting, ty for types and Tach for module boundaries. Add each to the shared recipes with the code it checks.
+- **Verification.** Convert model counterexamples into pytest regression cases. Add generated histories as the kernel takes shape. Introduce Tach once there is a module boundary to check.

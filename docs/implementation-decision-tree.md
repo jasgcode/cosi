@@ -6,10 +6,10 @@ Pick one claim about a command. Follow the tree to a task, then repeat with the 
 
 The [command lifecycle](reference/command-lifecycle.md#ownership-transfer) defines the handoff. [TLX](../README.md#check-the-handoff) checks event order. The first [kernel](decisions/0002-pure-decision-kernel.md) test should answer one question. Can B take control only after the supervisor receives confirmation?
 
-1. Run `pixi run --locked just check` for the model and three controls. Once the editable Python package is present, check it separately with `pixi run --locked python -c "import cosi"`.
+1. Run `pixi run --locked just check` for the [Python suite](../CONTRIBUTING.md#run-the-verification-suite), handoff model and four controls.
 2. Put the cases below in `tests/fixtures/handoff.json`. Check ownership after each event in `tests/kernel/test_handoff.py`. Keep the fixture independent of Python class names so a mock can reuse it.
 3. [Verify the failure](../CONTRIBUTING.md#test-a-behavior-change-first) before implementing the transition in `src/cosi/kernel/step.py`. An import error only tells you that setup is incomplete.
-4. Extend `just check` with Ruff, ty, and pytest. Keep the TLX checks. Use Hypothesis to vary the number of grant attempts before confirmation. None may succeed.
+4. Rerun `just check` inside Pixi. Use Hypothesis to vary the number of grant attempts before confirmation. None may succeed.
 
 | Event sequence | Expected decision |
 | --- | --- |
@@ -49,6 +49,6 @@ Suppose the supervisor revokes A at 20 ms. Request 42 reaches the pack at 22 ms.
 | Old effects end within a time bound | For an illustrative 10 ms bound, check for effects at 29 and 30 ms. An old effect at 30 ms fails even if B never takes over. |
 | No start after supervisor revocation | A start at 22 ms would fail. The pack would need to check revocation at the point of execution. Delayed notification alone cannot enforce this rule. |
 
-Test the gap by requiring `RevokeA` before `Deliver42` and both before `InvalidateOldGeneration`. The existing `NoStartDuringTransfer` predicate also catches work that started **before** revocation. It cannot distinguish the two orders on its own.
+The `NoStartInRevocationGap` control finds a state after `RevokeA` and before `InvalidateOldGeneration` where request 42 can start next. For the mock, deliver 42 during that interval and inspect the actual start. Work that started before revocation would miss this case.
 
 The [Realtime mock](decisions/0003-realtime-first.md) should advance during a supervisor stall. Its response bound remains open. The model has no clock.

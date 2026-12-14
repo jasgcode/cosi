@@ -6,3 +6,10 @@ platforms = ["linux-64"]
 [dependencies]
 python = "3.14.*"
 just = "1.*"
+pytest = ">=9.2.0,<10"
+hypothesis = ">=6.173.2,<7"
+ruff = ">=0.17.7,<0.18"
+ty = ">=1.4.0,<2"
+
+[pypi-dependencies]
+cosi = { path = ".", editable = true }

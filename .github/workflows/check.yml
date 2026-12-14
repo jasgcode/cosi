@@ -26,7 +26,7 @@ jobs:
           echo "02f8158864a0c9dd3796ba0d02ffbd37e46a3853830409ca76bb25212140c534  tlx.tar.gz" | sha256sum -c -
           tar -xzf tlx.tar.gz
           echo "$PWD/tlx-x86_64-unknown-linux-gnu-v0.3.0" >> "$GITHUB_PATH"
-      - name: Check model and controls
+      - name: Check Python, model and controls
         run: |
           pixi install --locked
           pixi run --locked just check
