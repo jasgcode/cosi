@@ -40,3 +40,4 @@ controls: verify-tlx
     expect_violation NoSuccessfulHandoff -config spec/Handoff.cfg -inv NoSuccessfulHandoff
     expect_violation NoLostReport -config spec/Handoff.cfg -inv NoLostReport
     expect_violation NoStartInRevocationGap -config spec/Handoff.cfg -inv NoStartInRevocationGap
+    expect_violation NoGrantAfterStaleRefusal -config spec/Handoff.cfg -inv NoGrantAfterStaleRefusal

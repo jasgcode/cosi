@@ -24,11 +24,14 @@ A **generation** identifies one period of ownership. The [TLA+ model](../../spec
 
 | Event | Result |
 | --- | --- |
-| The supervisor revokes A. | B waits. Request 42 can still start before the pack learns of revocation. |
+| The supervisor revokes A. | The supervisor expects generation 8 for this arm. B waits. Request 42 can still start before the pack learns of revocation. |
 | The pack installs generation 8. | It rejects further arrivals from generation 7. Any running work must end before the pack confirms retirement. |
-| The supervisor receives confirmation. | It may grant B control. A lost report leaves B blocked. |
+| A delayed confirmation for generation 7 arrives. | Record it as stale. It cannot authorize B or undo a valid confirmation for 8. |
+| The supervisor receives confirmation for 8. | A fresh request from B can succeed. If this report is lost, B stays blocked. |
 | Request 42 arrives after the grant. | The pack rejects 42 because it carries generation 7. |
 | B's valid request 43 reaches the pack. | The mock starts 43. |
+
+The shell verifies the pack’s identity. The kernel matches the report to the pending session, resource and exact target generation. A report that installed 7 says nothing about whether work under 7 has ended. The model fixes one session and one resource, so only the generation varies.
 
 For this ordering, the proposed mock should record exactly one start, `[43]`. If 42 arrives before invalidation and starts, it must end before B takes control.
 

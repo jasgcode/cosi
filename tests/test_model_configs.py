@@ -15,7 +15,13 @@ def read_config(name: str) -> list[str]:
 
 
 @pytest.mark.parametrize(
-    "name", ["NoOldWorkAfterGrant", "GrantNeedsConfirmation", "StartNeedsGrant"]
+    "name",
+    [
+        "NoOldWorkAfterGrant",
+        "GrantNeedsConfirmation",
+        "EligibilityMatchesReport",
+        "StartNeedsGrant",
+    ],
 )
 def test_handoff_checks_required_invariant(name: str) -> None:
     assert f"INVARIANT {name}" in read_config("Handoff.cfg")

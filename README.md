@@ -27,15 +27,16 @@ The full check runs Ruff, ty, pytest with the Hypothesis CI profile, and TLX. Se
 | `pixi run --locked just test` | Run Python tests. Pass pytest options after `test`. |
 | `pixi run --locked just verify-tlx` | Check the installed executable against the digest in the [justfile](justfile). |
 | `pixi run --locked just model` | Check only the normal invariants. |
-| `pixi run --locked just controls` | Verify the four expected counterexamples. |
+| `pixi run --locked just controls` | Verify the five expected counterexamples. |
 
-The [handoff model](spec/Handoff.tla) must satisfy the normal invariants and expose all four control cases. The full check exits 0 on success.
+The [handoff model](spec/Handoff.tla) must satisfy the normal invariants and expose all five control cases. The full check exits 0 on success.
 
-1. **Normal handoff.** A's request 42 is in flight when the supervisor can revoke A. After the pack invalidates A's generation, it rejects delayed arrivals and waits for any running work to end before reporting retirement. A lost report leaves B blocked. TLX should find no violation of the [three invariants](spec/Handoff.cfg).
+1. **Normal handoff.** A's request 42 is in flight when the supervisor can revoke A. After the pack invalidates A's generation, it rejects delayed arrivals and waits for any running work to end before reporting retirement. B needs the report confirming generation 8. A delayed report for 7 cannot authorize B or cancel a valid confirmation. TLX should find no violation of the [four invariants](spec/Handoff.cfg).
 2. **Broken handoff.** [Disable the generation check](spec/HandoffBroken.cfg). Request 42 can start after the pack reports retirement. TLX must find a state where B owns the arm while A's request is running.
 3. **Successful transfer.** Ask TLX to check the deliberately false claim that request 42 can never be rejected while B's request 43 has started. A counterexample shows the model permits a successful handoff. A design that blocks every request would fail this check.
 4. **Lost report.** The third control asks TLX to disprove `NoLostReport`. Its counterexample shows that losing the report is possible. The normal invariant `GrantNeedsConfirmation` prevents granting B ownership without confirmation.
 5. **Delivery during transfer.** After revocation but before the pack invalidates generation 7, TLX must find a state where request 42 is still in flight and can start on the next transition.
+6. **Stale report.** TLX must find a path where the supervisor receives a report for 7, refuses B, receives confirmation for 8 and grants B’s fresh request. This is the fifth [shared case](tests/fixtures/handoff.json).
 
 To see the broken sequence, run the following from the repository root. The expected exit code is 12.
 
@@ -45,4 +46,4 @@ tlx check spec/Handoff.tla -config spec/HandoffBroken.cfg -workers 1 -interp
 
 ## Limits
 
-The model covers one arm, two owners and one delayed request. Revocation at the supervisor and invalidation at the pack are separate events. Request 42 can still start between them. The model checks event ordering only. It has no clock, braking dynamics, retries or restart behavior. Physical timing requires separate measurement.
+The model covers one arm, one session, one transfer, one delayed request and at most one stale report. It assumes a trusted pack. Reports ahead of generation 8 and session changes are outside the model. Revocation at the supervisor and invalidation at the pack are separate events. Request 42 can still start between them. The model checks event ordering only. It has no clock, braking dynamics, retries or restart behavior. Physical timing requires separate measurement.

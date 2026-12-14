@@ -6,8 +6,8 @@ Pick one claim about a command. Follow the tree to a task, then repeat with the 
 
 The [command lifecycle](reference/command-lifecycle.md#ownership-transfer) defines the handoff. [TLX](../README.md#check-the-handoff) checks event order. The first [kernel](decisions/0002-pure-decision-kernel.md) test should answer one question. Can B take control only after the supervisor receives confirmation?
 
-1. Run `pixi run --locked just check` for the [Python suite](../CONTRIBUTING.md#run-the-verification-suite), handoff model and four controls.
-2. Load each [shared handoff case](../tests/fixtures/handoff.json) from a fresh copy of `initial`. In `tests/kernel/test_handoff.py`, check `expect_owner` after each step and `expect_grant` on each grant attempt.
+1. Run `pixi run --locked just check` for the [Python suite](../CONTRIBUTING.md#run-the-verification-suite), handoff model and five controls.
+2. Load each [shared handoff case](../tests/fixtures/handoff.json) from a fresh copy of `initial`. In `tests/kernel/test_handoff.py`, check `expect_owner` after each step, `expect_grant` on each grant attempt and `expect_report` when present.
 3. [Verify the failure](../CONTRIBUTING.md#test-a-behavior-change-first) before implementing the transition in `src/cosi/kernel/step.py`. An import error only tells you that setup is incomplete.
 4. Rerun `just check` inside Pixi. Use Hypothesis to vary how many times B asks before confirmation. Refuse every early attempt. After confirmation, grant a fresh request from B.
 
@@ -21,10 +21,13 @@ The [model](../spec/Handoff.tla) uses `transferring` while neither agent can rec
 | `confirmed_retirement` | Grant B control after the pack confirms retirement and installation of generation 8. |
 | `lost_confirmation` | Refuse both attempts. The supervisor sees no report. |
 | `refused_then_confirmed` | Refuse B, receive confirmation, then grant B’s new request. An early refusal must not block a later grant. |
+| `stale_confirmation` | Record the report for 7 as stale and refuse B. Accept confirmation for 8 and grant B’s fresh request. |
 
 Each `request_grant` represents a fresh decision. The final request in `refused_then_confirmed` has the same fields as the first. Replaying a cached reply for the same request ID is a separate test.
 
-Pass only `event` to the kernel. A `drop` step tells the test harness to discard the report without calling the kernel. Check that ownership stays unchanged. These cases describe supervisor decisions. Test actual starts separately in the mock.
+Pass only `event` to the kernel. The event name `retirement_confirmed` describes the pack’s claim. The kernel compares `installed_generation` with the pending target. The optional `expect_report` checks how the kernel classified the report.
+
+A `drop` step tells the test harness to discard the report without calling the kernel. Check that ownership stays unchanged. These cases describe supervisor decisions. Test actual starts separately in the mock.
 
 ## Choose the next task
 

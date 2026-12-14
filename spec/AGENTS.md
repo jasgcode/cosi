@@ -10,5 +10,8 @@ Run `pixi run --locked just model`, then `pixi run --locked just controls`. Each
 - `NoSuccessfulHandoff` fails when the pack rejects 42 and starts 43.
 - `NoLostReport` fails when a retirement report goes missing.
 - `NoStartInRevocationGap` fails when 42 can start after revocation but before invalidation. The trace ends just before the possible start.
+- `NoGrantAfterStaleRefusal` fails when B is refused after a report for 7 and granted control after confirmation for 8.
+
+Keep `report` specific to the current transfer. `EligibilityMatchesReport` checks that receiving a stale report leaves eligibility unchanged, even after a valid confirmation.
 
 Report unexpected results with the configuration, property and shortest useful [trace](../README.md#check-the-handoff).
