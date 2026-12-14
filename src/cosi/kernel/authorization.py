@@ -18,12 +18,45 @@ def window_error(start_ns: int, expires_ns: int, hold_ns: int) -> str | None:
 
 
 @dataclass(frozen=True, slots=True)
+class ExecutionLimits:
+    max_hold_ns: int
+    max_authorization_horizon_ns: int
+
+    def __post_init__(self) -> None:
+        if not (
+            uint(self.max_hold_ns)
+            and uint(self.max_authorization_horizon_ns)
+            and 0 < self.max_hold_ns <= self.max_authorization_horizon_ns
+        ):
+            raise ValueError(
+                "Expected a positive hold cap within the authorization horizon"
+            )
+
+    def check(
+        self,
+        issued_ns: int,
+        not_before_ns: int,
+        expires_ns: int,
+        hold_ns: int,
+        now_ns: int,
+    ) -> str | None:
+        if issued_ns > now_ns or issued_ns > not_before_ns:
+            return "invalid_issuance"
+        if hold_ns > self.max_hold_ns:
+            return "invalid_target"
+        if expires_ns - issued_ns > self.max_authorization_horizon_ns:
+            return "horizon_exceeded"
+        return window_error(max(now_ns, not_before_ns), expires_ns, hold_ns)
+
+
+@dataclass(frozen=True, slots=True)
 class AuthorizedCommand:
     id: int
     session: str
     owner: str
     generation: int
     action: JointTarget
+    issued_ns: int
     not_before_ns: int
     expires_ns: int
 
@@ -33,6 +66,7 @@ def authorize(
     actor: str,
     action: JointTarget,
     space: JointSpace,
+    limits: ExecutionLimits,
     *,
     command_id: int,
     now_ns: int,
@@ -48,7 +82,7 @@ def authorize(
         return "refused"
     if not uint(state.generation) or not actor or not cell.resources.session:
         return "invalid_command"
-    error = window_error(now_ns, expires_ns, action.hold_ns)
+    error = limits.check(now_ns, now_ns, expires_ns, action.hold_ns, now_ns)
     if error:
         return error
     return AuthorizedCommand(
@@ -58,12 +92,17 @@ def authorize(
         state.generation,
         action,
         now_ns,
+        now_ns,
         expires_ns,
     )
 
 
 def dispatch_check(
-    cell: Cell, command: AuthorizedCommand, space: JointSpace, now_ns: int
+    cell: Cell,
+    command: AuthorizedCommand,
+    space: JointSpace,
+    now_ns: int,
+    limits: ExecutionLimits,
 ) -> str:
     if not uint(now_ns):
         return "invalid_command"
@@ -76,4 +115,13 @@ def dispatch_check(
         return access.outcome
     if now_ns < command.not_before_ns:
         return "too_early"
-    return window_error(now_ns, command.expires_ns, command.action.hold_ns) or "ready"
+    return (
+        limits.check(
+            command.issued_ns,
+            command.not_before_ns,
+            command.expires_ns,
+            command.action.hold_ns,
+            now_ns,
+        )
+        or "ready"
+    )

@@ -9,6 +9,7 @@ from cosi.execution.client import Exchange, Message, executor
 from cosi.execution.protocol import open_session
 from cosi.execution.stress import measure, retirement, worker
 from cosi.kernel.actions import JointSpace
+from cosi.kernel.authorization import ExecutionLimits
 
 MS = 1_000_000
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
@@ -18,7 +19,11 @@ SPACE = JointSpace(**json.loads((FIXTURES / "actions.json").read_text())["space"
 @pytest.fixture(params=["python", "rust"])
 def live(request: pytest.FixtureRequest, binary: Path) -> Iterator[Exchange]:
     with executor(binary if request.param == "rust" else None, realtime=True) as send:
-        assert send(open_session("trial", 7, SPACE)) == {"event": "opened"}
+        assert send(
+            open_session(
+                "trial", 7, SPACE, ExecutionLimits(SPACE.max_hold_ns, 1000 * MS)
+            )
+        ) == {"event": "opened"}
         yield send
 
 
@@ -33,6 +38,7 @@ def target(key: int = 42, window_ms: int = 1000) -> Message:
         space=SPACE.id,
         positions_rad=[0.25, -0.5, 0.75],
         hold_ns=5 * MS,
+        issued_ns=t,
         not_before_ns=t,
         expires_ns=t + window_ms * MS,
     )
@@ -52,7 +58,8 @@ def test_executor_progresses_during_silence(live: Exchange, valid: bool) -> None
         ["started", "completed"] if valid else ["expired"]
     )
     assert all(before < e["at_ns"] < after and e["id"] == 42 for e in events)
-    assert events[0]["at_ns"] >= reply["at_ns"] + 110 * MS
+    if valid:
+        assert events[0]["at_ns"] >= reply["at_ns"] + 110 * MS
     assert history["starts"] == ([cmd] if valid else [])
     if valid:
         assert events[1]["at_ns"] >= events[0]["at_ns"] + cmd["hold_ns"]
@@ -98,8 +105,9 @@ def test_duplicate_does_not_extend_delay(live: Exchange) -> None:
 
 @pytest.mark.parametrize("rust", [False, True])
 def test_measured_handoff(binary: Path, rust: bool) -> None:
-    with worker(binary if rust else None, None) as send:
-        sample = retirement(send, 20, 5)
+    limits = ExecutionLimits(20 * MS, 1000 * MS)
+    with worker(binary if rust else None, None, limits) as send:
+        sample = retirement(send, 20, 5, limits)
     assert sample["invalidation_us"] >= 5000
     if not sample["cancelled"]:
         assert round((sample["last_effect_us"] - sample["start_us"]) * 1000) >= 20 * MS
@@ -107,8 +115,25 @@ def test_measured_handoff(binary: Path, rust: bool) -> None:
 
 @pytest.mark.parametrize("rust", [False, True])
 def test_load_counts_every_attempt(binary: Path, rust: bool) -> None:
-    with worker(binary if rust else None, None) as send:
-        report = measure(send, 1000, 100, 20, 1)
+    limits = ExecutionLimits(5 * MS, 8 * MS)
+    with worker(binary if rust else None, None, limits) as send:
+        report = measure(send, 1000, 100, 20, 1, limits)
+    assert report["peak_outstanding_ns"] <= MS
     assert sum(report["outcomes"].values()) == report["attempts"] == 100
     assert report["outcomes"]["supervisor_late"] >= 20
     assert report["late_completions"] <= report["starts"]
+
+
+def test_expiry_frees_a_delayed_slot_without_another_message(live: Exchange) -> None:
+    cmd = target(window_ms=80)
+    assert (
+        live(dict(op="receive", command=cmd, delay_ns=900 * MS))["event"] == "received"
+    )
+    sleep(0.18)
+    wake = monotonic_ns()
+    history = live(dict(op="inspect"))
+    assert history["starts"] == []
+    assert history["outstanding_ns"] == 0
+    assert [r["event"] for r in history["events"]] == ["expired"]
+    assert cmd["expires_ns"] <= history["events"][0]["at_ns"] < wake
+    assert live(dict(op="receive", command=target(43)))["event"] == "received"

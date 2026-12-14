@@ -10,7 +10,12 @@ from hypothesis import strategies as st
 from cosi.execution.client import Exchange, Message, executor
 from cosi.execution.protocol import Evidence, encode, open_session
 from cosi.kernel.actions import JointSpace, JointTarget
-from cosi.kernel.authorization import AuthorizedCommand, authorize, dispatch_check
+from cosi.kernel.authorization import (
+    AuthorizedCommand,
+    ExecutionLimits,
+    authorize,
+    dispatch_check,
+)
 from cosi.kernel.resources import (
     Cell,
     Interface,
@@ -26,6 +31,7 @@ SCENARIOS = json.loads((FIXTURES / "execution.json").read_text())
 SPACE = JointSpace(**json.loads((FIXTURES / "actions.json").read_text())["space"])
 INITIAL = SCENARIOS["initial"]
 MS = 1_000_000
+LIMITS = ExecutionLimits(SPACE.max_hold_ns, 100 * MS)
 ACTION = JointTarget(SPACE, tuple(INITIAL["positions_rad"]), INITIAL["hold_ms"] * MS)
 
 
@@ -38,9 +44,9 @@ def workers(binary: Path) -> Iterator[Exchange]:
             assert rust(message) == reference, message
             return reference
 
-        assert send(open_session(INITIAL["session"], INITIAL["generation"], SPACE)) == {
-            "event": "opened"
-        }
+        assert send(
+            open_session(INITIAL["session"], INITIAL["generation"], SPACE, LIMITS)
+        ) == {"event": "opened"}
         yield send
 
 
@@ -77,6 +83,7 @@ def test_execution(case: Message, workers: Exchange) -> None:
                 item.get("actor", "A"),
                 ACTION,
                 SPACE,
+                LIMITS,
                 command_id=key,
                 now_ns=now,
                 expires_ns=INITIAL["expires_ms"] * MS,
@@ -87,7 +94,7 @@ def test_execution(case: Message, workers: Exchange) -> None:
             else:
                 result = decision
         elif op == "dispatch":
-            result = dispatch_check(cell, approved[key], SPACE, now)
+            result = dispatch_check(cell, approved[key], SPACE, now, LIMITS)
             if result == "ready":
                 sent[key] = encode(approved[key])
                 result = "dispatched"
@@ -131,6 +138,7 @@ def command(key: int = 42, **changes: Any) -> Message:
         "A",
         ACTION,
         SPACE,
+        LIMITS,
         command_id=key,
         now_ns=10 * MS,
         expires_ns=100 * MS,
@@ -157,7 +165,9 @@ def test_retirement_invalidates_the_queue_before_confirming(workers: Exchange) -
 
 
 def test_one_session_with_monotonic_time_and_order(workers: Exchange) -> None:
-    assert workers(open_session("other", 7, SPACE))["event"] == "invalid_message"
+    assert (
+        workers(open_session("other", 7, SPACE, LIMITS))["event"] == "invalid_message"
+    )
     assert (
         workers(dict(op="receive", now_ns=12 * MS, command=command()))["event"]
         == "received"
@@ -208,9 +218,13 @@ def test_can_start_in_revocation_gap(workers: Exchange) -> None:
 
 def test_single_slot_and_future_start(workers: Exchange) -> None:
     assert (
-        workers(dict(op="receive", now_ns=1, command=command()))["event"] == "received"
+        workers(dict(op="receive", now_ns=1, command=command(issued_ns=0)))["event"]
+        == "received"
     )
-    assert workers(dict(op="receive", now_ns=2, command=command(43)))["event"] == "busy"
+    assert (
+        workers(dict(op="receive", now_ns=2, command=command(43, issued_ns=0)))["event"]
+        == "busy"
+    )
     assert workers(dict(op="advance", now_ns=10 * MS - 1))["event"] == "idle"
     assert workers(dict(op="advance", now_ns=10 * MS))["event"] == "started"
     assert (
@@ -238,14 +252,24 @@ def test_malformed_messages_do_not_change_time(workers: Exchange) -> None:
 def test_dispatch_checks_time_and_ownership_period() -> None:
     cell = initial_cell()
     approved = authorize(
-        cell, "A", ACTION, SPACE, command_id=42, now_ns=10 * MS, expires_ns=100 * MS
+        cell,
+        "A",
+        ACTION,
+        SPACE,
+        LIMITS,
+        command_id=42,
+        now_ns=10 * MS,
+        expires_ns=100 * MS,
     )
     assert isinstance(approved, AuthorizedCommand)
     new_cell = Cell(cell.resources, {SPACE.resource: Owned("A", 9)})
-    assert dispatch_check(new_cell, approved, SPACE, 11 * MS) == "revoked"
-    assert dispatch_check(cell, approved, SPACE, 10 * MS - 1) == "too_early"
-    assert dispatch_check(cell, approved, SPACE, 80 * MS + 1) == "insufficient_time"
-    assert dispatch_check(cell, approved, SPACE, 2**64) == "invalid_command"
+    assert dispatch_check(new_cell, approved, SPACE, 11 * MS, LIMITS) == "revoked"
+    assert dispatch_check(cell, approved, SPACE, 10 * MS - 1, LIMITS) == "too_early"
+    assert (
+        dispatch_check(cell, approved, SPACE, 80 * MS + 1, LIMITS)
+        == "insufficient_time"
+    )
+    assert dispatch_check(cell, approved, SPACE, 2**64, LIMITS) == "invalid_command"
 
 
 def test_execution_evidence_survives_out_of_order_reports() -> None:
@@ -268,6 +292,7 @@ def test_whole_hold_must_fit(hold: int, remaining: int) -> None:
         "A",
         target,
         SPACE,
+        LIMITS,
         command_id=42,
         now_ns=expiry - remaining,
         expires_ns=expiry,
@@ -288,6 +313,7 @@ def test_command_requires_named_fields(workers: Exchange) -> None:
         SPACE.id,
         list(ACTION.positions_rad),
         ACTION.hold_ns,
+        10 * MS,
         10 * MS,
         100 * MS,
     ]

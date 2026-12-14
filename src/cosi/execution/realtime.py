@@ -25,10 +25,12 @@ class Realtime:
         self.worker.join()
 
     def due(self) -> int | None:
+        pending = self.pack.pending
         if self.pack.running:
-            return self.pack.running[1]
-        if self.pack.pending:
-            return max(self.release, self.pack.pending.not_before_ns)
+            end = self.pack.running[1]
+            return min(end, pending.expires_ns) if pending else end
+        if pending:
+            return min(pending.expires_ns, max(self.release, pending.not_before_ns))
         return None
 
     def advance(self) -> float | None:
@@ -42,7 +44,10 @@ class Realtime:
     def handle(self, msg: Message) -> Message:
         match msg:
             case {"op": "inspect"} if len(msg) == 1:
-                return {**self.pack.handle(msg), "events": self.events.copy()}
+                return {
+                    **self.pack.inspect(monotonic_ns()),
+                    "events": self.events.copy(),
+                }
             case {"op": "receive"} if "now_ns" not in msg:
                 delay = msg.pop("delay_ns", 0)
                 now = monotonic_ns()

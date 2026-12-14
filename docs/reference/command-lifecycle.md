@@ -8,15 +8,31 @@ The [action tests](../../tests/kernel/test_actions.py) cover conversion and curr
 
 [Authorization](../../src/cosi/kernel/authorization.py) binds the immutable target to the current owner, generation, session, command ID and time window. The Python supervisor checks authority and remaining time again at dispatch. The harness can delay delivery after that check.
 
+## Bounded execution
+
+Pass the same trusted [execution limits](../../src/cosi/kernel/authorization.py) to authorization, dispatch and session setup. The hold cap must be positive, at most the action space maximum and no longer than the authorization horizon. The kernel refuses oversized requests. It never truncates them. Each pack permits one running hold and one pending target.
+
+| Limit | What it controls |
+| --- | --- |
+| `max_hold_ns` | Maximum requested duration of one hold. Check observed completion against the same cap from the actual start. |
+| `max_authorization_horizon_ns` | Maximum time from issuance to expiry, including travel and queueing. |
+| `expires_ns` | Absolute end of this command’s authority. The entire nominal hold must fit. |
+
+The supervisor stamps `issued_ns` at approval. Both executors check that it precedes or equals receipt and `not_before_ns`. Delaying a release, retrying delivery or waiting in the queue cannot move the deadline. There is no implicit renewal. Messages use one clock domain and trusted local pipes.
+
+In the [bounds fixtures](../../tests/fixtures/bounds.json), issuance at 0 with a 5 ms cap and an 8 ms horizon allows a 5 ms hold to start at 3 ms. One nanosecond later it no longer fits. A 4 ms hold starting at 2 ms should end at 6 ms. Its observed cutoff is 7 ms, the earlier of expiry and start plus the cap. Finishing exactly at the cutoff succeeds. A later wake produces a terminal `overrun` with the observed `at_ns` and excess `overrun_ns`. The mock clears the running command at observation. A delayed wake can exceed either bound.
+
+Inspection reports `outstanding_ns`, the time remaining until the latest expiry among pending and running work, floored at zero. Scripted inspection uses the last supplied clock reading. Realtime inspection samples the local clock. `peak_outstanding_ns` records the largest such interval at admission. These measure authorization held by the pack. They exclude messages in transit. Zero outstanding time never substitutes for a retirement confirmation.
+
 ## Scripted execution protocol
 
 Use `pixi run --locked python -m cosi.execution` or `cargo run --locked --quiet -p cosi-executor`. Both read one JSON object per line and return one reply per line. The [client](../../src/cosi/execution/client.py) runs either child over trusted local pipes. The [encoders](../../src/cosi/execution/protocol.py) build the messages. This is an internal test protocol.
 
 | Operation | Effect |
 | --- | --- |
-| `open` | Bind one session, resource, generation, space ID, ordered joint limits in radians and maximum hold for the process lifetime. |
+| `open` | Bind one session, resource, generation, space ID, ordered joint limits in radians, maximum hold and authorization horizon for the process lifetime. |
 | `receive` | Validate the command. Reserve one pending slot. A running hold can coexist with one pending target. |
-| `advance` | Complete a due hold or consider one pending start. Return at most one transition per call. Repeat the timestamp for a second transition. |
+| `advance` | Expire queued work, finish a due hold or consider one pending start. Return at most one transition per call. Repeat the timestamp for a second transition. |
 | `retire` | Install the next generation and discard queued work. A running hold blocks new work. After observing completion, repeat retirement for that generation to obtain confirmation. |
 | `inspect` | Return full commands in start order to the test observer. The supervisor cannot infer these starts from delivery alone. |
 
@@ -28,9 +44,9 @@ Use increasing IDs across owners in a session and resource. Once received, an id
 
 Pass `--realtime` to either executor or use `executor(binary, realtime=True)` in the client. Open the same session. Use the host monotonic clock for command windows. Omit `now_ns` from receive and retire. The worker rejects clock injection and external advance requests.
 
-A receive can include a test-only `delay_ns` to hold the pending slot after receipt. A duplicate cannot change this release time. When the scheduler wakes it checks the actual clock before starting. A running hold finishes at the first observed wake after its nominal end. Its completion can therefore be late even if its start was eligible.
+A receive can include a test-only `delay_ns` to hold the pending slot after receipt. A duplicate cannot change this release time. Expiry wakes the scheduler even when the pending command is delayed or another hold is running. When the scheduler wakes it checks the actual clock before starting. A running hold finishes at the first observed wake after its nominal end. Its completion can therefore be late even if its start was eligible.
 
-Inspect returns the start history and a timestamped `events` list of autonomous starts, completions and refusals. The scheduler runs independently of pipe reads. Inspection copies the history and can perturb execution. Take snapshots after short runs. See the [stress procedure](../decisions/0003-realtime-first.md#run-a-load-sweep).
+Inspect returns the start history and a timestamped `events` list of autonomous starts, completions, overruns and refusals. The scheduler runs independently of pipe reads. Inspection copies the history and can perturb execution. Take snapshots after short runs. See the [stress procedure](../decisions/0003-realtime-first.md#run-a-load-sweep).
 
 ## Proposed runtime rules
 

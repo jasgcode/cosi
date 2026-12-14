@@ -119,6 +119,10 @@ Run `pixi run --locked just execution` to compare [Python](../src/cosi/execution
 
 Both histories must contain only `[43]`. In `lost_start_report`, the pack records `[42]` while the supervisor sees `unknown`. See the [message rules](reference/command-lifecycle.md#scripted-execution-protocol). The test supplies times to make boundary cases reproducible.
 
+### Bound the outstanding work
+
+Check the [limits](reference/command-lifecycle.md#bounded-execution) before accepting a target. A short hold with a distant expiry can still arrive long after revocation. Run `pixi run --locked just execution` for the scripted boundary cases. Use `pixi run --locked just stress --handoff` to compare a full hold with a shorter one under the same cap. Compare terminal overruns separately from the time until the arm can transfer.
+
 ## Choose the next task
 
 ```mermaid
@@ -147,7 +151,7 @@ Both executors process queued work while the supervisor stalls. Next, record the
 | [Resource identity](#resource-identity) | Verified in Python. Joint and Cartesian control share arm ownership. Camera reads stay independent. |
 | [One bounded action](#one-bounded-action) | Verified in Python. Both input formats agree on the joint targets, units, duration and access decision. Each retains its original evidence. |
 | [Execution protocol](#execution-protocol) | Fifteen scripted cases run against Python and Rust. After retirement, delayed 42 and duplicated 43 produce one start of 43. |
-| [Realtime mock](decisions/0003-realtime-first.md#first-integration-check) | Both mocks reject expired work and complete valid work during supervisor silence. Measure the revocation gap separately under load. |
+| [Realtime mock](decisions/0003-realtime-first.md#first-integration-check) | Both mocks reject expired work and complete valid work during supervisor silence. Both check the issued horizon and report observed overruns. |
 | Journal and replay | Replace the test record with durable decisions before dispatch. Replay the decisions offline. Preserve unknown execution outcomes without contacting a device. |
 | Combined trial | Run A, B and observer C together. Delay 42, then repeat with a lost retirement report. Measure queue delay, observation age at application, deadline misses and time to the last old effect. |
 

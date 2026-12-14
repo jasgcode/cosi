@@ -1,0 +1,101 @@
+{
+  "limits": {"max_hold_ns": 5000000, "max_authorization_horizon_ns": 8000000},
+  "command": {
+    "session": "trial", "resource": "arm", "owner": "A", "generation": 7,
+    "space": "arm.absolute.v1", "positions_rad": [0.25, -0.5, 0.75],
+    "id": 42, "issued_ns": 0, "not_before_ns": 0, "expires_ns": 8000000, "hold_ns": 5000000
+  },
+  "cases": [
+    {
+      "id": "both_limits_inclusive",
+      "steps": [
+        [0, "receive", {}, "received"],
+        [3000000, "advance", {}, "started"],
+        [8000000, "advance", {}, "completed"]
+      ],
+      "starts": [42], "peak_ns": 8000000
+    },
+    {
+      "id": "hold_one_nanosecond_too_long",
+      "steps": [[0, "receive", {"hold_ns": 5000001}, "invalid_target"]],
+      "starts": [], "peak_ns": 0
+    },
+    {
+      "id": "horizon_one_nanosecond_too_long",
+      "steps": [[0, "receive", {"expires_ns": 8000001}, "horizon_exceeded"]],
+      "starts": [], "peak_ns": 0
+    },
+    {
+      "id": "delivery_cannot_rebase_authority",
+      "steps": [[4000000, "receive", {"expires_ns": 11000000}, "horizon_exceeded"]],
+      "starts": [], "peak_ns": 0
+    },
+    {
+      "id": "future_release_cannot_hide_horizon",
+      "steps": [[0, "receive", {"not_before_ns": 5000000, "expires_ns": 10000000}, "horizon_exceeded"]],
+      "starts": [], "peak_ns": 0
+    },
+    {
+      "id": "future_issuance",
+      "steps": [[0, "receive", {"issued_ns": 1, "not_before_ns": 1}, "invalid_issuance"]],
+      "starts": [], "peak_ns": 0
+    },
+    {
+      "id": "release_before_issuance",
+      "steps": [[1000000, "receive", {"issued_ns": 1000000}, "invalid_issuance"]],
+      "starts": [], "peak_ns": 0
+    },
+    {
+      "id": "queue_consumes_budget",
+      "steps": [[1000000, "receive", {}, "received"], [3000001, "advance", {}, "insufficient_time"]],
+      "starts": [], "peak_ns": 7000000
+    },
+    {
+      "id": "lost_retirement_no_renewal",
+      "steps": [[0, "receive", {}, "received"], [8000000, "advance", {}, "expired"], [8000001, "receive", {}, "duplicate"]],
+      "starts": [], "peak_ns": 8000000
+    },
+    {
+      "id": "retry_cannot_extend_expiry",
+      "steps": [[0, "receive", {}, "received"], [1000000, "receive", {"expires_ns": 9000000}, "conflict"], [8000000, "advance", {}, "expired"]],
+      "starts": [], "peak_ns": 8000000
+    },
+    {
+      "id": "running_past_authority",
+      "steps": [[0, "receive", {"hold_ns": 3000000, "expires_ns": 4000000}, "received"], [0, "advance", {}, "started"], [4000001, "advance", {}, "overrun"]],
+      "starts": [42], "peak_ns": 4000000, "overrun_ns": 1
+    },
+    {
+      "id": "running_past_hold_cap",
+      "steps": [[0, "receive", {}, "received"], [0, "advance", {}, "started"], [6000000, "advance", {}, "overrun"]],
+      "starts": [42], "peak_ns": 8000000, "overrun_ns": 1000000
+    },
+    {
+      "id": "pending_expires_during_hold",
+      "steps": [
+        [0, "receive", {}, "received"], [0, "advance", {}, "started"],
+        [1, "receive", {"id": 43, "hold_ns": 1000000, "expires_ns": 3000000}, "received"],
+        [3000000, "advance", {}, "expired"], [5000000, "advance", {}, "completed"]
+      ],
+      "starts": [42], "peak_ns": 8000000
+    },
+    {
+      "id": "outstanding_horizon_is_not_additive",
+      "steps": [
+        [0, "receive", {"expires_ns": 6000000}, "received"], [0, "advance", {}, "started"],
+        [1000000, "receive", {"id": 43, "issued_ns": 1000000, "not_before_ns": 1000000, "hold_ns": 2000000, "expires_ns": 9000000}, "received"],
+        [2000000, "receive", {"id": 44}, "busy"],
+        [5000000, "advance", {}, "completed"], [5000000, "advance", {}, "started"], [7000000, "advance", {}, "completed"]
+      ],
+      "starts": [42,43], "peak_ns": 8000000
+    },
+    {
+      "id": "u64_boundary",
+      "steps": [
+        [18446744073709551614, "receive", {"issued_ns": 18446744073709551614, "not_before_ns": 18446744073709551614, "expires_ns": 18446744073709551615, "hold_ns": 1}, "received"],
+        [18446744073709551614, "advance", {}, "started"], [18446744073709551615, "advance", {}, "completed"]
+      ],
+      "starts": [42], "peak_ns": 1
+    }
+  ]
+}

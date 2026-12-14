@@ -13,6 +13,7 @@ struct Config {
     space: String,
     limits_rad: Vec<[f64; 2]>,
     max_hold_ns: u64,
+    max_authorization_horizon_ns: u64,
 }
 
 #[derive(Serialize, Deserialize, PartialEq)]
@@ -26,6 +27,7 @@ struct Command {
     space: String,
     positions_rad: Vec<f64>,
     hold_ns: u64,
+    issued_ns: u64,
     not_before_ns: u64,
     expires_ns: u64,
 }
@@ -78,6 +80,7 @@ struct Pack {
     pending: Option<u64>,
     running: Option<(u64, u64)>,
     starts: Vec<u64>,
+    peak_outstanding_ns: u64,
 }
 
 fn invalid() -> Value {
@@ -91,6 +94,7 @@ impl Pack {
             || config.space.is_empty()
             || config.limits_rad.is_empty()
             || config.max_hold_ns == 0
+            || config.max_hold_ns > config.max_authorization_horizon_ns
             || config.limits_rad.iter().any(|[lo, hi]| lo > hi)
         {
             return None;
@@ -104,6 +108,7 @@ impl Pack {
             pending: None,
             running: None,
             starts: Vec::new(),
+            peak_outstanding_ns: 0,
         })
     }
 
@@ -137,6 +142,12 @@ impl Pack {
         {
             return Some("invalid_target");
         }
+        if c.issued_ns > self.now || c.issued_ns > c.not_before_ns {
+            return Some("invalid_issuance");
+        }
+        if c.expires_ns.saturating_sub(c.issued_ns) > self.config.max_authorization_horizon_ns {
+            return Some("horizon_exceeded");
+        }
         let earliest = self.now.max(c.not_before_ns);
         if earliest >= c.expires_ns {
             return Some("expired");
@@ -165,16 +176,43 @@ impl Pack {
         }
         self.last_id = Some(c.id);
         self.pending = Some(c.id);
+        self.peak_outstanding_ns = self.peak_outstanding_ns.max(c.expires_ns - self.now);
         self.seen.insert(c.id, c);
         "received"
     }
 
+    fn inspect(&self, now: u64) -> Value {
+        let starts: Vec<_> = self.starts.iter().map(|id| &self.seen[id]).collect();
+        let latest = self
+            .pending
+            .into_iter()
+            .chain(self.running.map(|(id, _)| id))
+            .map(|id| self.seen[&id].expires_ns)
+            .max()
+            .unwrap_or(now);
+        json!({"starts":starts,"peak_outstanding_ns":self.peak_outstanding_ns,"outstanding_ns":latest.saturating_sub(now)})
+    }
+
     fn advance(&mut self) -> Value {
+        if let Some(id) = self.pending {
+            let expiry = self.seen[&id].expires_ns;
+            if expiry <= self.now && self.running.is_none_or(|(_, end)| expiry < end) {
+                self.pending = None;
+                return json!({"event":"expired","id":id});
+            }
+        }
         if let Some((id, end)) = self.running {
             if self.now < end {
                 return json!({"event":"idle"});
             }
             self.running = None;
+            let command = &self.seen[&id];
+            let cutoff = command
+                .expires_ns
+                .min((end - command.hold_ns).saturating_add(self.config.max_hold_ns));
+            if self.now > cutoff {
+                return json!({"event":"overrun","id":id,"overrun_ns":self.now-cutoff});
+            }
             return json!({"event":"completed","id":id});
         }
         let Some(id) = self.pending else {
@@ -216,10 +254,7 @@ impl Pack {
     fn handle(&mut self, request: Request) -> Value {
         let t = match &request {
             Request::Open(_) => return invalid(),
-            Request::Inspect {} => {
-                let starts: Vec<_> = self.starts.iter().map(|id| &self.seen[id]).collect();
-                return json!({"starts":starts});
-            }
+            Request::Inspect {} => return self.inspect(self.now),
             Request::Receive { now_ns, .. }
             | Request::Advance { now_ns }
             | Request::Retire { now_ns, .. } => *now_ns,
@@ -291,7 +326,7 @@ mod tests {
     fn generation_cannot_wrap() {
         let mut session = Session::default();
         let open = json!({"op":"open","session":"trial","resource":"arm","generation":u64::MAX,
-            "space":"test","limits_rad":[[-1,1]],"max_hold_ns":1});
+            "space":"test","limits_rad":[[-1,1]],"max_hold_ns":1,"max_authorization_horizon_ns":1});
         assert_eq!(
             session.exchange(&open.to_string()),
             json!({"event":"opened"})

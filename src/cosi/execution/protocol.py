@@ -1,10 +1,14 @@
 from typing import Any
 
 from cosi.kernel.actions import JointSpace
-from cosi.kernel.authorization import AuthorizedCommand
+from cosi.kernel.authorization import AuthorizedCommand, ExecutionLimits
 
 
-def open_session(session: str, generation: int, space: JointSpace) -> dict[str, Any]:
+def open_session(
+    session: str, generation: int, space: JointSpace, limits: ExecutionLimits
+) -> dict[str, Any]:
+    if limits.max_hold_ns > space.max_hold_ns:
+        raise ValueError("Hold cap exceeds action space")
     return dict(
         op="open",
         session=session,
@@ -12,7 +16,8 @@ def open_session(session: str, generation: int, space: JointSpace) -> dict[str, 
         generation=generation,
         space=space.id,
         limits_rad=space.limits_rad,
-        max_hold_ns=space.max_hold_ns,
+        max_hold_ns=limits.max_hold_ns,
+        max_authorization_horizon_ns=limits.max_authorization_horizon_ns,
     )
 
 
@@ -26,6 +31,7 @@ def encode(command: AuthorizedCommand) -> dict[str, Any]:
         space=command.action.space.id,
         positions_rad=list(command.action.positions_rad),
         hold_ns=command.action.hold_ns,
+        issued_ns=command.issued_ns,
         not_before_ns=command.not_before_ns,
         expires_ns=command.expires_ns,
     )
@@ -39,8 +45,8 @@ class Evidence:
         match report:
             case {"event": "started", "id": key}:
                 self._execution.setdefault(key, "started")
-            case {"event": "completed", "id": key}:
-                self._execution[key] = "completed"
+            case {"event": ("completed" | "overrun") as outcome, "id": key}:
+                self._execution[key] = outcome
 
     def execution(self, command_id: int) -> str:
         return self._execution.get(command_id, "unknown")

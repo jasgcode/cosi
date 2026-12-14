@@ -10,7 +10,12 @@ from time import monotonic_ns, sleep
 from cosi.execution.client import Exchange, Message, executor
 from cosi.execution.protocol import encode, open_session
 from cosi.kernel.actions import JointSpace, JointTarget
-from cosi.kernel.authorization import AuthorizedCommand, authorize, dispatch_check
+from cosi.kernel.authorization import (
+    AuthorizedCommand,
+    ExecutionLimits,
+    authorize,
+    dispatch_check,
+)
 from cosi.kernel.resources import (
     Cell,
     Interface,
@@ -38,7 +43,10 @@ CELL = Cell(
 
 @contextmanager
 def worker(
-    binary: Path | None, cpus: list[int] | None, tight_timers: bool = False
+    binary: Path | None,
+    cpus: list[int] | None,
+    limits: ExecutionLimits,
+    tight_timers: bool = False,
 ) -> Generator[Exchange]:
     original = os.sched_getaffinity(0)
     slack = Path("/proc/self/timerslack_ns")
@@ -52,7 +60,7 @@ def worker(
             if default is not None:
                 slack.write_text(default)
             os.sched_setaffinity(0, {cpus[0]} if cpus else original)
-            if send(open_session("load", 7, SPACE)) != {"event": "opened"}:
+            if send(open_session("load", 7, SPACE, limits)) != {"event": "opened"}:
                 raise RuntimeError("Executor did not open")
             yield send
     finally:
@@ -79,20 +87,30 @@ def stats(values: list[int]) -> dict[str, float]:
     }
 
 
-def approved(key: int, t: int, action: JointTarget, expiry: int) -> Message:
-    cmd = authorize(
-        CELL, "A", action, SPACE, command_id=key, now_ns=t, expires_ns=expiry
-    )
-    if not isinstance(cmd, AuthorizedCommand):
-        raise RuntimeError(cmd)
-    return encode(cmd)
-
-
-def retirement(send: Exchange, hold_ms: int, gap_ms: int) -> Message:
+def retirement(
+    send: Exchange, hold_ms: int, gap_ms: int, limits: ExecutionLimits
+) -> Message:
     action = JointTarget(SPACE, (0.25, -0.5, 0.75), hold_ms * MS)
     t = monotonic_ns()
-    cmd = approved(42, t, action, t + SECOND)
+    decision = authorize(
+        CELL,
+        "A",
+        action,
+        SPACE,
+        limits,
+        command_id=42,
+        now_ns=t,
+        expires_ns=t + limits.max_authorization_horizon_ns,
+    )
+    if not isinstance(decision, AuthorizedCommand):
+        return dict(refused=decision)
+    check = dispatch_check(CELL, decision, SPACE, monotonic_ns(), limits)
+    if check != "ready":
+        return dict(refused=check)
+    cmd = encode(decision)
     receipt = send(dict(op="receive", command=cmd, delay_ns=2 * MS if gap_ms else 0))
+    if receipt["event"] in ("expired", "insufficient_time"):
+        return dict(refused=receipt["event"])
     if receipt["event"] != "received":
         raise RuntimeError(receipt)
     revoke = monotonic_ns()
@@ -118,26 +136,62 @@ def retirement(send: Exchange, hold_ms: int, gap_ms: int) -> Message:
         raise RuntimeError(delayed)
     log = send({"op": "inspect"})
     events = log["events"]
-    if not events and not log["starts"] and first["event"] == "retired":
-        return dict(cancelled=True, invalidation_us=(invalidation - revoke) / 1000)
-    if [e["event"] for e in events] != ["started", "completed"] or log["starts"] != [
-        cmd
-    ]:
+    result = dict(
+        invalidation_us=(invalidation - revoke) / 1000,
+        draining=first["event"] == "draining",
+        peak_outstanding_ns=log["peak_outstanding_ns"],
+    )
+    if (
+        log["outstanding_ns"]
+        or log["peak_outstanding_ns"] > limits.max_authorization_horizon_ns
+    ):
+        raise RuntimeError("Outstanding work after retirement")
+    if not log["starts"] and first["event"] == "retired":
+        if events and (
+            len(events) != 1
+            or events[0]["event"] not in ("expired", "insufficient_time")
+        ):
+            raise RuntimeError(events)
+        return dict(
+            **result,
+            cancelled=True,
+            outcome=events[0]["event"] if events else "discarded",
+        )
+    if len(events) != 2 or events[0]["event"] != "started" or log["starts"] != [cmd]:
         raise RuntimeError(log)
     start, end = (e["at_ns"] for e in events)
-    if not (start <= invalidation and start + hold_ms * MS <= end <= report["at_ns"]):
+    if not (
+        receipt["at_ns"] <= start <= invalidation
+        and start + hold_ms * MS <= min(cmd["expires_ns"], end)
+        and end <= report["at_ns"]
+    ):
         raise RuntimeError(log)
+    excess = check_finish(events[1], start, cmd["expires_ns"], limits)
     return dict(
+        **result,
         cancelled=False,
         start_us=(start - revoke) / 1000,
-        invalidation_us=(invalidation - revoke) / 1000,
         last_effect_us=(end - revoke) / 1000,
-        draining=first["event"] == "draining",
+        overrun_ns=excess,
+        outcome=events[1]["event"],
     )
 
 
-def measure(send: Exchange, hz: int, ms: int, stall_ms: int, burst: int) -> Message:
+def check_finish(row: Message, start: int, expiry: int, limits: ExecutionLimits) -> int:
+    excess = max(0, row["at_ns"] - min(expiry, start + limits.max_hold_ns))
+    if (
+        row["event"] != ("overrun" if excess else "completed")
+        or row.get("overrun_ns", 0) != excess
+    ):
+        raise RuntimeError(row)
+    return excess
+
+
+def measure(
+    send: Exchange, hz: int, ms: int, stall_ms: int, burst: int, limits: ExecutionLimits
+) -> Message:
     period = SECOND // hz
+    window = min(period, limits.max_authorization_horizon_ns)
     count = hz * ms // 1000
     hold = min(100_000, period // 4)
     action = JointTarget(SPACE, (0.25, -0.5, 0.75), hold)
@@ -147,21 +201,28 @@ def measure(send: Exchange, hz: int, ms: int, stall_ms: int, burst: int) -> Mess
     first = monotonic_ns() + 5 * MS
     for i in range(count):
         planned = first + (i // burst) * burst * period
-        expiry = planned + period
+        expiry = planned + window
         wait_until(planned)
         if stall_ms and i == count // 2:
             sleep(stall_ms / 1000)
         now = monotonic_ns()
         lateness.append(now - planned)
         decision = authorize(
-            CELL, "A", action, SPACE, command_id=i, now_ns=now, expires_ns=expiry
+            CELL,
+            "A",
+            action,
+            SPACE,
+            limits,
+            command_id=i,
+            now_ns=now,
+            expires_ns=expiry,
         )
         if not isinstance(decision, AuthorizedCommand):
             if decision not in ("expired", "insufficient_time"):
                 raise RuntimeError(decision)
             counts["supervisor_late"] += 1
             continue
-        check = dispatch_check(CELL, decision, SPACE, monotonic_ns())
+        check = dispatch_check(CELL, decision, SPACE, monotonic_ns(), limits)
         if check != "ready":
             if check not in ("expired", "insufficient_time"):
                 raise RuntimeError(check)
@@ -182,21 +243,22 @@ def measure(send: Exchange, hz: int, ms: int, stall_ms: int, burst: int) -> Mess
     ages = []
     queues = []
     overshoot = []
-    late_finishes = 0
+    overruns: list[int] = []
     running = None
     pending = set(received)
     for row in log["events"]:
         key = row["id"]
         planned = first + (key // burst) * burst * period
-        expiry = planned + period
+        expiry = planned + window
         at = row["at_ns"]
         event = row["event"]
-        if event == "completed":
+        if event in ("completed", "overrun"):
             if running != key or at < starts[key] + hold:
                 raise RuntimeError(row)
             completed.add(key)
             overshoot.append(at - starts[key] - hold)
-            late_finishes += int(at > expiry)
+            if excess := check_finish(row, starts[key], expiry, limits):
+                overruns.append(excess)
             running = None
             continue
         pending.remove(key)
@@ -214,6 +276,8 @@ def measure(send: Exchange, hz: int, ms: int, stall_ms: int, burst: int) -> Mess
             counts["queued_" + event] += 1
         else:
             raise RuntimeError(row)
+    if log["peak_outstanding_ns"] > window:
+        raise RuntimeError("Authorization horizon exceeded")
     if [c["id"] for c in log["starts"]] != list(starts):
         raise RuntimeError("Inconsistent start history")
     counts["unresolved"] = len(pending) + len(starts) - len(completed)
@@ -229,7 +293,10 @@ def measure(send: Exchange, hz: int, ms: int, stall_ms: int, burst: int) -> Mess
         attempts=count,
         starts=len(starts),
         outcomes=dict(counts),
-        late_completions=late_finishes,
+        late_completions=len(overruns),
+        overrun_us=stats(overruns),
+        window_ns=window,
+        peak_outstanding_ns=log["peak_outstanding_ns"],
         start_age_us=stats(ages),
         queue_us=stats(queues),
         wake_late_us=stats(overshoot),
@@ -255,7 +322,15 @@ def main() -> None:
     parser.add_argument("--tight-timers", action="store_true")
     parser.add_argument("--handoff", action="store_true")
     parser.add_argument("--burst", type=int, default=1)
+    parser.add_argument("--max-hold-ms", type=int, default=5)
+    parser.add_argument("--horizon-ms", type=int, default=8)
     args = parser.parse_args()
+    if (
+        not 1 <= args.max_hold_ms <= 20
+        or not args.max_hold_ms <= args.horizon_ms <= 1000
+    ):
+        parser.error("Choose a 1–20 ms hold cap and a horizon from that cap to 1000 ms")
+    limits = ExecutionLimits(args.max_hold_ms * MS, args.horizon_ms * MS)
     if not (
         1 <= args.repeats <= 20
         and 100 <= args.ms <= 5000
@@ -266,37 +341,33 @@ def main() -> None:
         parser.error(
             "Use 1–20 repeats, 100–5000 ms, bursts of 1–100, 10–100000 Hz and at most 100000 attempts per trial"
         )
+    scenarios = [(args.max_hold_ms, gap) for gap in (0, 5, 20)]
+    if args.max_hold_ms > 1:
+        scenarios.append((args.max_hold_ms - 1, 5))
     for rep in range(args.repeats):
-        if args.handoff:
-            for hold, gap in [(5, 0), (20, 0), (20, 5)]:
-                for binary in (
-                    [None, args.binary] if rep % 2 == 0 else [args.binary, None]
-                ):
-                    with worker(binary, args.cpus, args.tight_timers) as send:
-                        sample = retirement(send, hold, gap)
-                    print(
-                        json.dumps(
-                            dict(
-                                engine="rust" if binary else "python",
-                                run=rep,
-                                hold_ms=hold,
-                                gap_ms=gap,
-                                **sample,
-                            )
-                        ),
-                        flush=True,
-                    )
-            continue
-        for hz in args.rates:
-            for binary in [None, args.binary] if rep % 2 == 0 else [args.binary, None]:
-                with worker(binary, args.cpus, args.tight_timers) as send:
-                    result = measure(send, hz, args.ms, args.stall_ms, args.burst)
+        engines = [None, args.binary] if rep % 2 == 0 else [args.binary, None]
+        for scenario in scenarios if args.handoff else args.rates:
+            for binary in engines:
+                with worker(binary, args.cpus, limits, args.tight_timers) as send:
+                    if isinstance(scenario, tuple):
+                        hold, gap = scenario
+                        result = dict(
+                            hold_ms=hold,
+                            gap_ms=gap,
+                            **retirement(send, hold, gap, limits),
+                        )
+                    else:
+                        result = measure(
+                            send, scenario, args.ms, args.stall_ms, args.burst, limits
+                        )
                 print(
                     json.dumps(
                         dict(
                             engine="rust" if binary else "python",
                             run=rep,
                             tight_timers=args.tight_timers,
+                            max_hold_ms=args.max_hold_ms,
+                            horizon_ms=args.horizon_ms,
                             **result,
                         )
                     ),

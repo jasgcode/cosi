@@ -37,12 +37,11 @@ struct Scheduler {
 
 impl Scheduler {
     fn due(&self) -> Option<u64> {
+        let pending = self.pack.pending.map(|id| &self.pack.seen[&id]);
         if let Some((_, end)) = self.pack.running {
-            return Some(end);
+            return Some(pending.map_or(end, |c| end.min(c.expires_ns)));
         }
-        self.pack
-            .pending
-            .map(|id| self.release.max(self.pack.seen[&id].not_before_ns))
+        pending.map(|c| c.expires_ns.min(self.release.max(c.not_before_ns)))
     }
 
     fn advance(&mut self) -> Option<Duration> {
@@ -61,7 +60,7 @@ impl Scheduler {
         match request {
             Live::Open(_) => invalid(),
             Live::Inspect {} => {
-                let mut result = self.pack.handle(Request::Inspect {});
+                let mut result = self.pack.inspect(now_ns());
                 result["events"] = json!(self.events);
                 result
             }

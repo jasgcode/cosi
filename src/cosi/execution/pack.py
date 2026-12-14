@@ -1,8 +1,8 @@
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from math import isfinite
 from typing import Any
 
-from cosi.kernel.authorization import uint, window_error
+from cosi.kernel.authorization import ExecutionLimits, uint
 
 type Message = dict[str, Any]
 
@@ -19,17 +19,20 @@ class Config:
     space: str
     limits_rad: list[list[float]]
     max_hold_ns: int
+    max_authorization_horizon_ns: int
+    limits: ExecutionLimits = field(init=False)
 
     def __post_init__(self) -> None:
         if not all(
             isinstance(s, str) and s for s in (self.session, self.resource, self.space)
         ):
             raise ValueError
-        if (
-            not uint(self.generation)
-            or not uint(self.max_hold_ns)
-            or not self.max_hold_ns
-        ):
+        object.__setattr__(
+            self,
+            "limits",
+            ExecutionLimits(self.max_hold_ns, self.max_authorization_horizon_ns),
+        )
+        if not uint(self.generation):
             raise ValueError
         if not self.limits_rad or not isinstance(self.limits_rad, list):
             raise ValueError
@@ -48,6 +51,7 @@ class Command:
     space: str
     positions_rad: list[float]
     hold_ns: int
+    issued_ns: int
     not_before_ns: int
     expires_ns: int
 
@@ -58,6 +62,7 @@ class Command:
                 self.id,
                 self.generation,
                 self.hold_ns,
+                self.issued_ns,
                 self.not_before_ns,
                 self.expires_ns,
             )
@@ -85,6 +90,19 @@ class Pack:
         self.pending: Command | None = None
         self.running: tuple[int, int] | None = None
         self.starts: list[Command] = []
+        self.peak_outstanding_ns = 0
+
+    def inspect(self, now: int) -> Message:
+        latest = now
+        if self.running:
+            latest = max(latest, self.seen[self.running[0]].expires_ns)
+        if self.pending:
+            latest = max(latest, self.pending.expires_ns)
+        return dict(
+            starts=[asdict(c) for c in self.starts],
+            outstanding_ns=latest - now,
+            peak_outstanding_ns=self.peak_outstanding_ns,
+        )
 
     def _routing_error(self, session: str, resource: str) -> str | None:
         if session != self.config.session:
@@ -102,7 +120,7 @@ class Pack:
         if (
             cmd.space != self.config.space
             or not cmd.owner
-            or not 0 < cmd.hold_ns <= self.config.max_hold_ns
+            or not cmd.hold_ns
             or len(cmd.positions_rad) != len(limits)
             or any(
                 not lo <= value <= hi
@@ -110,8 +128,8 @@ class Pack:
             )
         ):
             return "invalid_target"
-        return window_error(
-            max(self.now_ns, cmd.not_before_ns), cmd.expires_ns, cmd.hold_ns
+        return self.config.limits.check(
+            cmd.issued_ns, cmd.not_before_ns, cmd.expires_ns, cmd.hold_ns, self.now_ns
         )
 
     def _receive(self, cmd: Command) -> str:
@@ -128,14 +146,31 @@ class Pack:
         self.seen[cmd.id] = cmd
         self.last_id = cmd.id
         self.pending = cmd
+        self.peak_outstanding_ns = max(
+            self.peak_outstanding_ns, cmd.expires_ns - self.now_ns
+        )
         return "received"
 
     def _advance(self) -> Message:
+        if (
+            self.pending
+            and self.pending.expires_ns <= self.now_ns
+            and (self.running is None or self.pending.expires_ns < self.running[1])
+        ):
+            expired = self.pending
+            self.pending = None
+            return {"event": "expired", "id": expired.id}
         if self.running is not None:
             key, end = self.running
             if self.now_ns < end:
                 return {"event": "idle"}
             self.running = None
+            command = self.seen[key]
+            cutoff = min(
+                command.expires_ns, end - command.hold_ns + self.config.max_hold_ns
+            )
+            if self.now_ns > cutoff:
+                return dict(event="overrun", id=key, overrun_ns=self.now_ns - cutoff)
             return {"event": "completed", "id": key}
         cmd = self.pending
         if cmd is None or self.now_ns < cmd.not_before_ns:
@@ -168,7 +203,7 @@ class Pack:
     def handle(self, msg: Message) -> Message:
         match msg:
             case {"op": "inspect"} if len(msg) == 1:
-                return {"starts": [asdict(c) for c in self.starts]}
+                return self.inspect(self.now_ns)
             case {"op": "receive", "now_ns": t, "command": data} if len(msg) == 3:
                 cmd = Command(**data)
             case {
