@@ -109,6 +109,18 @@ def authorize(
     )
 
 
+def cancel_check(cell: Cell, actor: str, command: AuthorizedCommand) -> str:
+    if actor != command.owner:
+        return "refused"
+    if cell.resources.session != command.session:
+        return "wrong_session"
+    if cell.ownership.get(command.action.space.resource) != Owned(
+        actor, command.generation
+    ):
+        return "revoked"
+    return "ready"
+
+
 def dispatch_check(
     cell: Cell,
     command: AuthorizedCommand,

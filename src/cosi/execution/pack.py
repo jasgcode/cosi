@@ -91,6 +91,7 @@ class Pack:
         self.draining = False
         self.now_ns = 0
         self.seen: dict[int, Command] = {}
+        self.cancelled: set[int] = set()
         self.last_id: int | None = None
         self.pending: Command | None = None
         self.running: tuple[int, int] | None = None
@@ -140,6 +141,8 @@ class Pack:
     def _receive(self, cmd: Command) -> str:
         if error := self._routing_error(cmd.session, cmd.resource):
             return error
+        if cmd.generation == self.generation and cmd.id in self.cancelled:
+            return "cancelled_before_start"
         if previous := self.seen.get(cmd.id):
             return "duplicate" if cmd == previous else "conflict"
         if error := self._check(cmd):
@@ -155,6 +158,28 @@ class Pack:
             self.peak_outstanding_ns, cmd.expires_ns - self.now_ns
         )
         return "received"
+
+    def _cancel(self, session: str, resource: str, generation: int, key: int) -> str:
+        if error := self._routing_error(session, resource):
+            return error
+        if generation != self.generation:
+            return "stale_generation"
+        if self.draining:
+            return "draining"
+        if key in self.cancelled:
+            return "cancelled_before_start"
+        if self.running and self.running[0] == key:
+            return "already_running"
+        if self.pending and self.pending.id == key:
+            if self.now_ns >= self.pending.expires_ns:
+                return "already_terminal"
+            self.pending = None
+        elif key in self.seen:
+            return "already_terminal"
+        elif self.last_id is not None and key <= self.last_id:
+            return "out_of_order"
+        self.cancelled.add(key)
+        return "cancelled_before_start"
 
     def _advance(self) -> Message:
         if (
@@ -194,6 +219,7 @@ class Pack:
         if generation != expected:
             return {"event": "wrong_generation"}
         self.generation = generation
+        self.cancelled.clear()
         self.pending = None
         self.draining = self.running is not None
         if self.draining:
@@ -219,6 +245,15 @@ class Pack:
                 "generation": g,
             } if len(msg) == 5 and uint(g):
                 pass
+            case {
+                "op": "cancel",
+                "now_ns": t,
+                "session": str(),
+                "resource": str(),
+                "generation": g,
+                "id": key,
+            } if len(msg) == 6 and uint(g) and uint(key):
+                pass
             case {"op": "advance", "now_ns": t} if len(msg) == 2:
                 pass
             case _:
@@ -230,6 +265,13 @@ class Pack:
         self.now_ns = t
         if msg["op"] == "receive":
             report = {"event": self._receive(cmd), "id": cmd.id}
+        elif msg["op"] == "cancel":
+            report = {
+                "event": self._cancel(
+                    msg["session"], msg["resource"], msg["generation"], msg["id"]
+                ),
+                "id": msg["id"],
+            }
         elif msg["op"] == "advance":
             report = self._advance()
         else:

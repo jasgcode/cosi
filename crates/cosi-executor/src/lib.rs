@@ -2,7 +2,7 @@ pub mod realtime;
 use serde::de::{MapAccess, Visitor, value::MapAccessDeserializer};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, json};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -46,6 +46,13 @@ enum Request {
     Advance {
         now_ns: u64,
     },
+    Cancel {
+        now_ns: u64,
+        session: String,
+        resource: String,
+        generation: u64,
+        id: u64,
+    },
     Retire {
         now_ns: u64,
         session: String,
@@ -78,6 +85,7 @@ struct Pack {
     now: u64,
     draining: bool,
     seen: HashMap<u64, Command>,
+    cancelled: HashSet<u64>,
     last_id: Option<u64>,
     pending: Option<u64>,
     running: Option<(u64, u64)>,
@@ -106,6 +114,7 @@ impl Pack {
             now: 0,
             draining: false,
             seen: HashMap::new(),
+            cancelled: HashSet::new(),
             last_id: None,
             pending: None,
             running: None,
@@ -168,6 +177,9 @@ impl Pack {
         if let Some(error) = self.routing_error(&c.session, &c.resource) {
             return error;
         }
+        if c.generation == self.config.generation && self.cancelled.contains(&c.id) {
+            return "cancelled_before_start";
+        }
         if let Some(old) = self.seen.get(&c.id) {
             return if *old == c { "duplicate" } else { "conflict" };
         }
@@ -185,6 +197,36 @@ impl Pack {
         self.peak_outstanding_ns = self.peak_outstanding_ns.max(c.expires_ns - self.now);
         self.seen.insert(c.id, c);
         "received"
+    }
+
+    fn cancel(&mut self, session: &str, resource: &str, generation: u64, id: u64) -> &'static str {
+        if let Some(error) = self.routing_error(session, resource) {
+            return error;
+        }
+        if generation != self.config.generation {
+            return "stale_generation";
+        }
+        if self.draining {
+            return "draining";
+        }
+        if self.cancelled.contains(&id) {
+            return "cancelled_before_start";
+        }
+        if self.running.is_some_and(|(key, _)| key == id) {
+            return "already_running";
+        }
+        if self.pending == Some(id) {
+            if self.now >= self.seen[&id].expires_ns {
+                return "already_terminal";
+            }
+            self.pending = None;
+        } else if self.seen.contains_key(&id) {
+            return "already_terminal";
+        } else if self.last_id.is_some_and(|last| id <= last) {
+            return "out_of_order";
+        }
+        self.cancelled.insert(id);
+        "cancelled_before_start"
     }
 
     fn inspect(&self, now: u64) -> Value {
@@ -249,6 +291,7 @@ impl Pack {
             return json!({"event":"wrong_generation"});
         }
         self.config.generation = generation;
+        self.cancelled.clear();
         self.pending = None;
         self.draining = self.running.is_some();
         if self.draining {
@@ -262,6 +305,7 @@ impl Pack {
             Request::Open(_) => return invalid(),
             Request::Inspect {} => return self.inspect(self.now),
             Request::Receive { now_ns, .. }
+            | Request::Cancel { now_ns, .. }
             | Request::Advance { now_ns }
             | Request::Retire { now_ns, .. } => *now_ns,
         };
@@ -274,6 +318,13 @@ impl Pack {
                 let id = command.id;
                 json!({"event":self.receive(command),"id":id})
             }
+            Request::Cancel {
+                session,
+                resource,
+                generation,
+                id,
+                ..
+            } => json!({"event":self.cancel(&session,&resource,generation,id),"id":id}),
             Request::Advance { .. } => self.advance(),
             Request::Retire {
                 session,

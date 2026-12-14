@@ -39,12 +39,28 @@ Use `pixi run --locked python -m cosi.execution` or `cargo run --locked --quiet 
 | `open` | Bind one session, resource, generation, space ID, ordered joint limits in radians, maximum hold and authorization horizon for the process lifetime. |
 | `receive` | Validate the command. Reserve one pending slot. A running hold can coexist with one pending target. |
 | `advance` | Expire queued work, finish a due hold or consider one pending start. Return at most one transition per call. Repeat the timestamp for a second transition. |
+| `cancel` | Withdraw one command in the current ownership generation before it starts. |
 | `retire` | Install the next generation and discard queued work. A running hold blocks new work. After observing completion, repeat retirement for that generation to obtain confirmation. |
 | `inspect` | Return full commands in start order to the test observer. The supervisor cannot infer these starts from delivery alone. |
 
 Supply a nondecreasing `now_ns` on receive, advance and retire. IDs, generations and nanoseconds are unsigned 64-bit integers. Start at or after `not_before_ns` only if the entire hold fits by `expires_ns`. With a 20 ms hold and expiry at 100 ms, 80 ms is valid, 81 ms leaves too little time and 100 ms is expired.
 
 Use increasing IDs across owners in a session and resource. Once received, an identical delivery returns `duplicate`. Changed content for that ID returns `conflict`. Neither queues work. A lost start report leaves the supervisor’s evidence unknown until an execution report arrives. Start history and deduplication live in memory for one short trial. Restart, authenticated transport and durable decisions remain open.
+
+## Individual cancellation
+
+Use `cancel_request(cell, actor, command)` with the supervisor’s original authorized command. The actor must still own that subsystem in the same session and generation. The trusted local transport carries the session, resource, generation and ID. Add `now_ns` only for scripted execution.
+
+| Pack state when it processes cancellation | Reply and effect |
+| --- | --- |
+| In flight or waiting in the pending slot | `cancelled_before_start` removes the pending target if present. The pack remembers its ID and refuses delayed deliveries. Retries return the same result within the generation. |
+| Running | `already_running` leaves the hold in progress. Wait for completion or overrun. |
+| Previously accepted and finished or expired | `already_terminal` leaves the recorded outcome unchanged. This reply alone cannot tell the supervisor whether the action ever started. |
+| Wrong session, resource or generation | Refuse without changing any target. |
+
+A cancellation concerns one ID. Other commands keep their slots and the current owner retains control. Only retirement can establish a generation change. The scheduler processes due transitions before live requests. An earlier send time alone cannot win a race with a start. Missing replies leave the last observed evidence unchanged.
+
+Cancellation records live in memory until generation retirement. The mocks trust the supervisor to issue IDs, scope requests and keep sessions short. Cancellation before receipt cannot authenticate the original command independently. Persistent recovery, long-running memory limits and interruption of running work remain open.
 
 ## Realtime execution
 

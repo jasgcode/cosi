@@ -21,6 +21,12 @@ enum Live {
         #[serde(deserialize_with = "named_command")]
         command: Command,
     },
+    Cancel {
+        session: String,
+        resource: String,
+        generation: u64,
+        id: u64,
+    },
     Retire {
         session: String,
         resource: String,
@@ -78,6 +84,18 @@ impl Scheduler {
                 }
                 reply
             }
+            Live::Cancel {
+                session,
+                resource,
+                generation,
+                id,
+            } => self.pack.handle(Request::Cancel {
+                now_ns: now_ns(),
+                session,
+                resource,
+                generation,
+                id,
+            }),
             Live::Retire {
                 session,
                 resource,

@@ -137,3 +137,25 @@ def test_expiry_frees_a_delayed_slot_without_another_message(live: Exchange) -> 
     assert [r["event"] for r in history["events"]] == ["expired"]
     assert cmd["expires_ns"] <= history["events"][0]["at_ns"] < wake
     assert live(dict(op="receive", command=target(43)))["event"] == "received"
+
+
+@pytest.mark.parametrize("queued", [False, True])
+def test_individual_cancellation_survives_silence(live: Exchange, queued: bool) -> None:
+    cmd = target()
+    cancel = dict(op="cancel", id=42, generation=7, session="trial", resource="arm")
+    if queued:
+        assert (
+            live(dict(op="receive", command=cmd, delay_ns=150 * MS))["event"]
+            == "received"
+        )
+    assert live({**cancel, "now_ns": 0}) == {"event": "invalid_message"}
+    assert live(cancel)["event"] == "cancelled_before_start"
+    assert live(cancel)["event"] == "cancelled_before_start"
+    assert live(dict(op="receive", command=cmd))["event"] == "cancelled_before_start"
+    next_cmd = target(43)
+    assert live(dict(op="receive", command=next_cmd))["event"] == "received"
+    sleep(0.2)
+    log = live(dict(op="inspect"))
+    assert log["starts"] == [next_cmd]
+    assert [e["id"] for e in log["events"]] == [43, 43]
+    assert log["outstanding_ns"] == 0

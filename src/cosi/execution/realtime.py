@@ -57,7 +57,7 @@ class Realtime:
                 if result["event"] == "received":
                     self.release = now + delay
                 return result
-            case {"op": "retire"} if "now_ns" not in msg:
+            case {"op": "retire" | "cancel"} if "now_ns" not in msg:
                 return self.pack.handle({**msg, "now_ns": monotonic_ns()})
             case _:
                 raise ValueError

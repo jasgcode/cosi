@@ -1,7 +1,8 @@
 from typing import Any
 
 from cosi.kernel.actions import JointSpace
-from cosi.kernel.authorization import AuthorizedCommand, ExecutionLimits
+from cosi.kernel.authorization import AuthorizedCommand, ExecutionLimits, cancel_check
+from cosi.kernel.resources import Cell
 
 
 def open_session(
@@ -38,13 +39,30 @@ def encode(command: AuthorizedCommand) -> dict[str, Any]:
     )
 
 
+def cancel_request(
+    cell: Cell, actor: str, command: AuthorizedCommand
+) -> dict[str, Any] | str:
+    decision = cancel_check(cell, actor, command)
+    if decision != "ready":
+        return decision
+    return dict(
+        op="cancel",
+        session=command.session,
+        resource=command.action.space.resource,
+        generation=command.generation,
+        id=command.id,
+    )
+
+
 class Evidence:
     def __init__(self) -> None:
         self._execution: dict[int, str] = {}
 
     def observe(self, report: dict[str, Any]) -> None:
         match report:
-            case {"event": "started", "id": key}:
+            case {"event": "cancelled_before_start", "id": key}:
+                self._execution.setdefault(key, "cancelled_before_start")
+            case {"event": ("started" | "already_running"), "id": key}:
                 self._execution.setdefault(key, "started")
             case {"event": ("completed" | "overrun") as outcome, "id": key}:
                 self._execution[key] = outcome
