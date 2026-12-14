@@ -20,13 +20,15 @@ Run from the repository root. Each command compares the Python process with a re
 
 ```sh
 pixi run --locked just stress --rates 1000 5000 10000 15000 20000 --ms 600 --repeats 4
+pixi run --locked just stress --rates 125 190 --hold-us 4000 --reserve-us 0 500 1000
+pixi run --locked just stress --rates 1000 --hold-us 100 --reserve-us 0 100 250 1000
 pixi run --locked just stress --rates 1000 --stall-ms 20
 pixi run --locked just stress --rates 1000 --burst 8
 pixi run --locked just stress --handoff --repeats 10
 pixi run --locked just stress --handoff --max-hold-ms 20 --horizon-ms 1000 --repeats 10
 ```
 
-The stress profile defaults to a 5 ms hold cap and an 8 ms horizon. These are experiment inputs. Each scheduled target expires one period or one horizon after its planned arrival, whichever comes first. Its hold lasts a quarter period capped at 100 µs. The sender keeps a fixed schedule, including attempts missed while waiting for earlier receipts. It spins near release and can use an entire core. Bursts share one arrival and deadline. The one-slot queue can refuse work.
+The stress profile defaults to a 5 ms hold cap and an 8 ms horizon. These are experiment inputs. Each scheduled target expires one period or one horizon after its planned arrival, whichever comes first. Unless overridden by `--hold-us`, its hold lasts a quarter period capped at 100 µs. Compare multiple `--reserve-us` values with the same requested hold. The driver reverses reserve and executor order on alternate repetitions. Count refusals as missed work even when they prevent overruns. The sender keeps a fixed schedule, including attempts missed while waiting for earlier receipts. It spins near release and can use an entire core. Bursts share one arrival and deadline. The one-slot queue can refuse work.
 
 Count on-time completions as `(outcomes.completed - late_completions) / attempts`. The aggregate completed count includes late finishes for comparison with earlier runs. The driver checks every terminal event against the observed cutoff and records the excess in `overrun_us`. Count missing outcomes separately. Start age runs from planned arrival to the mock’s decision to start. Queue delay begins at receipt. Wake delay measures how late completion was observed relative to the nominal end. Successful start percentiles omit refusals.
 

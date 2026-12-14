@@ -24,6 +24,12 @@ In the [bounds fixtures](../../tests/fixtures/bounds.json), issuance at 0 with a
 
 Inspection reports `outstanding_ns`, the time remaining until the latest expiry among pending and running work, floored at zero. Scripted inspection uses the last supplied clock reading. Realtime inspection samples the local clock. `peak_outstanding_ns` records the largest such interval at admission. These measure authorization held by the pack. They exclude messages in transit. Zero outstanding time never substitutes for a retirement confirmation.
 
+### Execution time reserve
+
+Set `execution_reserve_ns` when opening a trusted session. It defaults to zero and must be smaller than the hold cap. Authorization, dispatch, receipt and start require the hold plus the reserve to fit both the cap and remaining time. If the hold alone fits, a failed margin check returns `insufficient_reserve`. An ordinary timing failure keeps its original reason.
+
+With a 5 ms cap, an 8 ms window and a 1 ms reserve, a 4 ms hold can start up to 3 ms after issuance. A 5 ms hold is refused. The executor preserves the original duration, expiry and overrun cutoff. The reserve leaves time for a late wake. It does not change scheduler latency.
+
 ## Scripted execution protocol
 
 Use `pixi run --locked python -m cosi.execution` or `cargo run --locked --quiet -p cosi-executor`. Both read one JSON object per line and return one reply per line. The [client](../../src/cosi/execution/client.py) runs either child over trusted local pipes. The [encoders](../../src/cosi/execution/protocol.py) build the messages. This is an internal test protocol.

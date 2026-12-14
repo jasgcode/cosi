@@ -14,6 +14,8 @@ struct Config {
     limits_rad: Vec<[f64; 2]>,
     max_hold_ns: u64,
     max_authorization_horizon_ns: u64,
+    #[serde(default)]
+    execution_reserve_ns: u64,
 }
 
 #[derive(Serialize, Deserialize, PartialEq)]
@@ -93,7 +95,7 @@ impl Pack {
             || config.resource.is_empty()
             || config.space.is_empty()
             || config.limits_rad.is_empty()
-            || config.max_hold_ns == 0
+            || config.execution_reserve_ns >= config.max_hold_ns
             || config.max_hold_ns > config.max_authorization_horizon_ns
             || config.limits_rad.iter().any(|[lo, hi]| lo > hi)
         {
@@ -154,6 +156,10 @@ impl Pack {
         }
         if c.hold_ns > c.expires_ns - earliest {
             return Some("insufficient_time");
+        }
+        let budget = self.config.max_hold_ns.min(c.expires_ns - earliest);
+        if self.config.execution_reserve_ns > budget - c.hold_ns {
+            return Some("insufficient_reserve");
         }
         None
     }

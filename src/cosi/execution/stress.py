@@ -4,6 +4,8 @@ import os
 from collections import Counter
 from collections.abc import Generator
 from contextlib import contextmanager
+from dataclasses import replace
+from itertools import product
 from pathlib import Path
 from time import monotonic_ns, sleep
 
@@ -109,7 +111,7 @@ def retirement(
         return dict(refused=check)
     cmd = encode(decision)
     receipt = send(dict(op="receive", command=cmd, delay_ns=2 * MS if gap_ms else 0))
-    if receipt["event"] in ("expired", "insufficient_time"):
+    if receipt["event"] in ("expired", "insufficient_time", "insufficient_reserve"):
         return dict(refused=receipt["event"])
     if receipt["event"] != "received":
         raise RuntimeError(receipt)
@@ -149,7 +151,8 @@ def retirement(
     if not log["starts"] and first["event"] == "retired":
         if events and (
             len(events) != 1
-            or events[0]["event"] not in ("expired", "insufficient_time")
+            or events[0]["event"]
+            not in ("expired", "insufficient_time", "insufficient_reserve")
         ):
             raise RuntimeError(events)
         return dict(
@@ -162,7 +165,8 @@ def retirement(
     start, end = (e["at_ns"] for e in events)
     if not (
         receipt["at_ns"] <= start <= invalidation
-        and start + hold_ms * MS <= min(cmd["expires_ns"], end)
+        and start + hold_ms * MS <= end
+        and start + hold_ms * MS + limits.execution_reserve_ns <= cmd["expires_ns"]
         and end <= report["at_ns"]
     ):
         raise RuntimeError(log)
@@ -188,12 +192,18 @@ def check_finish(row: Message, start: int, expiry: int, limits: ExecutionLimits)
 
 
 def measure(
-    send: Exchange, hz: int, ms: int, stall_ms: int, burst: int, limits: ExecutionLimits
+    send: Exchange,
+    hz: int,
+    ms: int,
+    stall_ms: int,
+    burst: int,
+    limits: ExecutionLimits,
+    hold_ns: int | None = None,
 ) -> Message:
     period = SECOND // hz
     window = min(period, limits.max_authorization_horizon_ns)
     count = hz * ms // 1000
-    hold = min(100_000, period // 4)
+    hold = hold_ns if hold_ns is not None else min(100_000, period // 4)
     action = JointTarget(SPACE, (0.25, -0.5, 0.75), hold)
     received: dict[int, int] = {}
     counts: Counter[str] = Counter()
@@ -218,21 +228,29 @@ def measure(
             expires_ns=expiry,
         )
         if not isinstance(decision, AuthorizedCommand):
-            if decision not in ("expired", "insufficient_time"):
+            if decision not in ("expired", "insufficient_time", "insufficient_reserve"):
                 raise RuntimeError(decision)
-            counts["supervisor_late"] += 1
+            counts[
+                "supervisor_reserve"
+                if decision == "insufficient_reserve"
+                else "supervisor_late"
+            ] += 1
             continue
         check = dispatch_check(CELL, decision, SPACE, monotonic_ns(), limits)
         if check != "ready":
-            if check not in ("expired", "insufficient_time"):
+            if check not in ("expired", "insufficient_time", "insufficient_reserve"):
                 raise RuntimeError(check)
-            counts["supervisor_late"] += 1
+            counts[
+                "supervisor_reserve"
+                if check == "insufficient_reserve"
+                else "supervisor_late"
+            ] += 1
             continue
         reply = send(dict(op="receive", command=encode(decision)))
         event = reply["event"]
         if event == "received":
             received[i] = reply["at_ns"]
-        elif event in ("expired", "insufficient_time", "busy"):
+        elif event in ("expired", "insufficient_time", "insufficient_reserve", "busy"):
             counts["receipt_" + event] += 1
         else:
             raise RuntimeError(reply)
@@ -265,14 +283,18 @@ def measure(
         if event == "started":
             if (
                 running is not None
-                or not planned <= received[key] <= at <= expiry - hold
+                or not planned
+                <= received[key]
+                <= at
+                <= expiry - hold - limits.execution_reserve_ns
+                or hold + limits.execution_reserve_ns > limits.max_hold_ns
             ):
                 raise RuntimeError(row)
             starts[key] = at
             running = key
             ages.append(at - planned)
             queues.append(at - received[key])
-        elif event in ("expired", "insufficient_time"):
+        elif event in ("expired", "insufficient_time", "insufficient_reserve"):
             counts["queued_" + event] += 1
         else:
             raise RuntimeError(row)
@@ -324,13 +346,21 @@ def main() -> None:
     parser.add_argument("--burst", type=int, default=1)
     parser.add_argument("--max-hold-ms", type=int, default=5)
     parser.add_argument("--horizon-ms", type=int, default=8)
+    parser.add_argument("--reserve-us", nargs="+", type=int, default=[0])
+    parser.add_argument("--hold-us", type=int)
     args = parser.parse_args()
+    if any(not 0 <= us < args.max_hold_ms * 1000 for us in args.reserve_us):
+        parser.error("Reserve must be nonnegative and smaller than the hold cap")
+    if args.hold_us is not None and (
+        args.handoff or not 0 < args.hold_us <= args.max_hold_ms * 1000
+    ):
+        parser.error("--hold-us is for rate sweeps and must fit the hold cap")
     if (
         not 1 <= args.max_hold_ms <= 20
         or not args.max_hold_ms <= args.horizon_ms <= 1000
     ):
         parser.error("Choose a 1–20 ms hold cap and a horizon from that cap to 1000 ms")
-    limits = ExecutionLimits(args.max_hold_ms * MS, args.horizon_ms * MS)
+    base = ExecutionLimits(args.max_hold_ms * MS, args.horizon_ms * MS)
     if not (
         1 <= args.repeats <= 20
         and 100 <= args.ms <= 5000
@@ -347,7 +377,9 @@ def main() -> None:
     for rep in range(args.repeats):
         engines = [None, args.binary] if rep % 2 == 0 else [args.binary, None]
         for scenario in scenarios if args.handoff else args.rates:
-            for binary in engines:
+            reserves = args.reserve_us if rep % 2 == 0 else args.reserve_us[::-1]
+            for us, binary in product(reserves, engines):
+                limits = replace(base, execution_reserve_ns=1000 * us)
                 with worker(binary, args.cpus, limits, args.tight_timers) as send:
                     if isinstance(scenario, tuple):
                         hold, gap = scenario
@@ -358,7 +390,13 @@ def main() -> None:
                         )
                     else:
                         result = measure(
-                            send, scenario, args.ms, args.stall_ms, args.burst, limits
+                            send,
+                            scenario,
+                            args.ms,
+                            args.stall_ms,
+                            args.burst,
+                            limits,
+                            args.hold_us * 1000 if args.hold_us else None,
                         )
                 print(
                     json.dumps(
@@ -367,6 +405,7 @@ def main() -> None:
                             run=rep,
                             tight_timers=args.tight_timers,
                             max_hold_ms=args.max_hold_ms,
+                            reserve_us=us,
                             horizon_ms=args.horizon_ms,
                             **result,
                         )

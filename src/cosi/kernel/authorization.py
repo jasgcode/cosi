@@ -21,15 +21,19 @@ def window_error(start_ns: int, expires_ns: int, hold_ns: int) -> str | None:
 class ExecutionLimits:
     max_hold_ns: int
     max_authorization_horizon_ns: int
+    execution_reserve_ns: int = 0
 
     def __post_init__(self) -> None:
         if not (
             uint(self.max_hold_ns)
             and uint(self.max_authorization_horizon_ns)
-            and 0 < self.max_hold_ns <= self.max_authorization_horizon_ns
+            and uint(self.execution_reserve_ns)
+            and self.execution_reserve_ns
+            < self.max_hold_ns
+            <= self.max_authorization_horizon_ns
         ):
             raise ValueError(
-                "Expected a positive hold cap within the authorization horizon"
+                "Expected 0 <= reserve < hold cap <= authorization horizon"
             )
 
     def check(
@@ -46,7 +50,15 @@ class ExecutionLimits:
             return "invalid_target"
         if expires_ns - issued_ns > self.max_authorization_horizon_ns:
             return "horizon_exceeded"
-        return window_error(max(now_ns, not_before_ns), expires_ns, hold_ns)
+        earliest = max(now_ns, not_before_ns)
+        if error := window_error(earliest, expires_ns, hold_ns):
+            return error
+        if (
+            self.execution_reserve_ns
+            > min(self.max_hold_ns, expires_ns - earliest) - hold_ns
+        ):
+            return "insufficient_reserve"
+        return None
 
 
 @dataclass(frozen=True, slots=True)

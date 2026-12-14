@@ -17,6 +17,7 @@ def open_session(
         space=space.id,
         limits_rad=space.limits_rad,
         max_hold_ns=limits.max_hold_ns,
+        execution_reserve_ns=limits.execution_reserve_ns,
         max_authorization_horizon_ns=limits.max_authorization_horizon_ns,
     )
 

@@ -20,6 +20,7 @@ class Config:
     limits_rad: list[list[float]]
     max_hold_ns: int
     max_authorization_horizon_ns: int
+    execution_reserve_ns: int = 0
     limits: ExecutionLimits = field(init=False)
 
     def __post_init__(self) -> None:
@@ -30,7 +31,11 @@ class Config:
         object.__setattr__(
             self,
             "limits",
-            ExecutionLimits(self.max_hold_ns, self.max_authorization_horizon_ns),
+            ExecutionLimits(
+                self.max_hold_ns,
+                self.max_authorization_horizon_ns,
+                self.execution_reserve_ns,
+            ),
         )
         if not uint(self.generation):
             raise ValueError
