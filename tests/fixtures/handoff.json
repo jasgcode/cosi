@@ -60,6 +60,29 @@
           "expect_grant": false
         }
       ]
+    },
+    {
+      "id": "refused_then_confirmed",
+      "steps": [
+        {
+          "event": {"type": "revoke", "owner": "A"},
+          "expect_owner": "transferring"
+        },
+        {
+          "event": {"type": "request_grant", "candidate": "B"},
+          "expect_owner": "transferring",
+          "expect_grant": false
+        },
+        {
+          "event": {"type": "retirement_confirmed", "installed_generation": 8},
+          "expect_owner": "transferring"
+        },
+        {
+          "event": {"type": "request_grant", "candidate": "B"},
+          "expect_owner": "B",
+          "expect_grant": true
+        }
+      ]
     }
   ]
 }

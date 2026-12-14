@@ -9,7 +9,7 @@ The [command lifecycle](reference/command-lifecycle.md#ownership-transfer) defin
 1. Run `pixi run --locked just check` for the [Python suite](../CONTRIBUTING.md#run-the-verification-suite), handoff model and four controls.
 2. Load each [shared handoff case](../tests/fixtures/handoff.json) from a fresh copy of `initial`. In `tests/kernel/test_handoff.py`, check `expect_owner` after each step and `expect_grant` on each grant attempt.
 3. [Verify the failure](../CONTRIBUTING.md#test-a-behavior-change-first) before implementing the transition in `src/cosi/kernel/step.py`. An import error only tells you that setup is incomplete.
-4. Rerun `just check` inside Pixi. Use Hypothesis to vary the number of grant attempts before confirmation. None may succeed.
+4. Rerun `just check` inside Pixi. Use Hypothesis to vary how many times B asks before confirmation. Refuse every early attempt. After confirmation, grant a fresh request from B.
 
 ### Read the fixture
 
@@ -20,6 +20,9 @@ The [model](../spec/Handoff.tla) uses `transferring` while neither agent can rec
 | `before_confirmation` | Refuse B's early request. |
 | `confirmed_retirement` | Grant B control after the pack confirms retirement and installation of generation 8. |
 | `lost_confirmation` | Refuse both attempts. The supervisor sees no report. |
+| `refused_then_confirmed` | Refuse B, receive confirmation, then grant B’s new request. An early refusal must not block a later grant. |
+
+Each `request_grant` represents a fresh decision. The final request in `refused_then_confirmed` has the same fields as the first. Replaying a cached reply for the same request ID is a separate test.
 
 Pass only `event` to the kernel. A `drop` step tells the test harness to discard the report without calling the kernel. Check that ownership stays unchanged. These cases describe supervisor decisions. Test actual starts separately in the mock.
 
