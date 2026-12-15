@@ -169,7 +169,8 @@ Both executors process queued work while the supervisor stalls. Next, record the
 | [Execution protocol](#execution-protocol) | Fifteen scripted cases run against Python and Rust. After retirement, delayed 42 and duplicated 43 produce one start of 43. |
 | [Realtime mock](decisions/0003-realtime-first.md#first-integration-check) | Both mocks reject expired work and complete valid work during supervisor silence. Both check the issued horizon, report observed overruns and support an optional watchdog. A separate mock controller can end a hold during executor suspension. |
 | [Observation streaming](reference/observation-streaming.md) | Python captures during inference. Both executors reject commands that expire in transit. Compare age at start and tracking error across the whole trial. |
-| Journal and replay | Replace the test record with durable decisions before dispatch. Replay the decisions offline. Preserve unknown execution outcomes without contacting a device. |
+| [In-memory supervisor](reference/command-lifecycle.md#in-memory-supervisor) | Both executors run 16 scenarios. Withhold retirement and check that a fresh grant fails. Deliver it and check that only a new request can succeed. |
+| Journal and replay | Record decisions durably before dispatch. Replay the decisions offline. Preserve unknown execution outcomes without contacting a device. |
 | Combined trial | Run A, B and observer C together. Delay 42, then repeat with a lost retirement report. Measure queue delay, observation age at application, deadline misses and time to the last old effect. |
 
 The early mock tests isolate execution with scripted inputs. Require the full [command lifecycle](reference/command-lifecycle.md) before claiming end-to-end behavior.

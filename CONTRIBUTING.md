@@ -33,7 +33,7 @@ The choice of `>=` belongs in a boundary test. Formatting cannot decide when per
 
 ### Execution boundary
 
-Run `pixi run --locked just boundaries`. [Tach](tach.toml) permits execution code to import the kernel. The kernel cannot import the client or pack. Include type-only imports and remove unused permissions.
+Run `pixi run --locked just boundaries`. [Tach](tach.toml) permits execution code to import the kernel. The [supervisor](src/cosi/supervisor/session.py) can import both execution and kernel modules. Neither can import the supervisor. The kernel cannot import the client or pack. Include type-only imports and remove unused permissions.
 
 Run `pixi run --locked just execution` with stable Rust installed. pytest builds the Rust executable with the locked Cargo dependencies and starts a fresh pair of processes per scenario. Add a shared trace in [execution.json](tests/fixtures/execution.json) for a new lifecycle rule or [bounds.json](tests/fixtures/bounds.json) for an execution limit. Each bounds step contains the clock in nanoseconds, operation, command overrides and expected event. Assert the expected replies and actual starts independently of agreement between languages. Run `pixi run --locked just rust` for rustfmt, Clippy and Rust unit tests. Review [Cargo.lock](Cargo.lock) with any crate dependency change.
 

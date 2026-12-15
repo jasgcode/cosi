@@ -8,6 +8,54 @@ The [action tests](../../tests/kernel/test_actions.py) cover conversion and curr
 
 [Authorization](../../src/cosi/kernel/authorization.py) binds the immutable target to the current owner, generation, session, command ID and time window. The Python supervisor checks authority and remaining time again at dispatch. The harness can delay delivery after that check.
 
+## In-memory supervisor
+
+The [supervisor](../../src/cosi/supervisor/session.py) handles one controlled subsystem in a short, trusted session. Create it on the thread that processes events. Route concurrent producers through that thread. It owns decision order and reads a monotonic clock. A scripted trial can supply a clock instead. Only the trusted driver calls `revoke`, `dispatch` and `observe`. Give policies their own actor-bound clients. This Python interface assumes trusted callers.
+
+In a Pixi Python session, hold back A's command until after B takes control. Also delay the retirement reply so B asks twice with the same request ID.
+
+```python
+from time import monotonic_ns
+
+from cosi.execution.client import executor
+from cosi.execution.protocol import open_session
+from cosi.kernel.actions import JointSpace, JointTarget
+from cosi.kernel.authorization import ExecutionLimits
+from cosi.kernel.resources import Cell, Interface, ResourceMap
+from cosi.kernel.step import Owned
+from cosi.supervisor import Supervisor
+
+ms = 1_000_000
+space = JointSpace("v1", "joint", "arm", ("elbow",), ((-1, 1),), 20 * ms)
+limits = ExecutionLimits(space.max_hold_ns, 1000 * ms)
+resources = ResourceMap("trial", (Interface("joint", "arm", "control"),), {})
+cell = Cell(resources, {"arm": Owned("A", 7)})
+supervisor = Supervisor(cell, space, limits)
+a, b = supervisor.client("A"), supervisor.client("B")
+
+with executor(realtime=True) as send:
+    assert send(open_session("trial", 7, space, limits))["event"] == "opened"
+    target = JointTarget(space, (0.25,), 5 * ms)
+    reply = a.submit("move", target, expires_ns=monotonic_ns() + 900 * ms)
+    assert reply.command_id is not None
+    delayed = supervisor.dispatch(reply.command_id).message
+    assert delayed is not None
+    assert supervisor.revoke("A", successor="B") == "revoked"
+    report = send(supervisor.retirement_request())
+    assert b.request_control("g1").outcome == "refused"
+    assert supervisor.observe(report) == "confirmed"
+    assert b.request_control("g1").outcome == "refused"
+    assert b.request_control("g2").outcome == "granted"
+    assert supervisor.observe(send(delayed)) == "stale_generation"
+```
+
+- **Identity.** Each actor has a request namespace per session. Same ID and content returns the original decision with current dispatch and execution evidence. Different content conflicts. Use `a.status("move")` to query without retrying. Command numbers increase across owners.
+- **Release.** `dispatch` checks the current owner, generation and remaining time. It releases a message to the driver at most once. Releasing a higher ID first suppresses older pending IDs. A release records no proof of receipt. The driver controls transport and passes back only delivered replies.
+- **Evidence.** `supervisor.events` orders decisions and delivered reports, even at equal clock readings. A report can carry an earlier pack timestamp. Never feed the independent observer's `inspect` history into the supervisor. A live start may remain unknown to the caller.
+- **Transfer.** A dropped retirement reply leaves the transfer pending. Retry while the pack reports `draining` or `retiring`. A retry after a lost final reply can return `wrong_generation`, which cannot grant B control.
+
+Run the [16 scripted cases](../../tests/fixtures/supervisor.json) and live transfer checks with `pixi run --locked just test tests/contracts/test_execution.py tests/realtime/test_mock.py -k supervisor`. Each backend runs independently. Session records stay in memory and disappear on exit. Durable commit and offline replay remain open.
+
 ## Bounded execution
 
 Pass the same trusted [execution limits](../../src/cosi/kernel/authorization.py) to authorization, dispatch and session setup. The hold cap must be positive, at most the action space maximum and no longer than the authorization horizon. The kernel refuses oversized requests. It never truncates them. Each pack permits one running hold and one pending target.

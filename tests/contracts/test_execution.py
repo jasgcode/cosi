@@ -1,5 +1,6 @@
 import json
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -20,10 +21,10 @@ from cosi.kernel.resources import (
     Cell,
     Interface,
     ResourceMap,
-    confirm_retirement,
     handoff,
 )
 from cosi.kernel.step import Owned, RequestGrant, Revoke
+from cosi.supervisor import Supervisor
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = ROOT / "tests/fixtures"
@@ -60,11 +61,29 @@ def initial_cell() -> Cell:
 
 @pytest.mark.parametrize("case", SCENARIOS["cases"], ids=lambda case: case["id"])
 def test_execution(case: Message, workers: Exchange) -> None:
+    run_trace(case, workers)
+
+
+SUPERVISOR = json.loads((FIXTURES / "supervisor.json").read_text())["cases"]
+
+
+@pytest.mark.parametrize("case", SUPERVISOR, ids=lambda case: case["id"])
+@pytest.mark.parametrize("backend", ["python", "rust"])
+def test_supervisor(case: Message, backend: str, binary: Path) -> None:
+    with executor(binary if backend == "rust" else None) as send:
+        assert send(
+            open_session(INITIAL["session"], INITIAL["generation"], SPACE, LIMITS)
+        ) == {"event": "opened"}
+        run_trace(case, send)
+
+
+def run_trace(case: Message, send: Exchange) -> None:
     assert SPACE.id == INITIAL["space"]
-    cell = initial_cell()
-    approved: dict[int, AuthorizedCommand] = {}
+    now = 0
+    supervisor = Supervisor(
+        initial_cell(), SPACE, LIMITS, clock=lambda: now, first_command_id=42
+    )
     sent: dict[int, Message] = {}
-    observed = Evidence()
     retirement = None
     steps: list[Message] = case["steps"]
     if case.get("in_flight"):
@@ -78,58 +97,68 @@ def test_execution(case: Message, workers: Exchange) -> None:
         key = item.get("id", 42)
         op = item["op"]
         if op == "approve":
-            decision = authorize(
-                cell,
-                item.get("actor", "A"),
-                ACTION,
+            action = JointTarget(
                 SPACE,
-                LIMITS,
-                command_id=key,
-                now_ns=now,
+                ACTION.positions_rad,
+                item.get("hold_ms", INITIAL["hold_ms"]) * MS,
+            )
+            client = supervisor.client(item.get("actor", "A"))
+            reply = client.submit(
+                item.get("request", str(key)),
+                action,
                 expires_ns=INITIAL["expires_ms"] * MS,
             )
-            if isinstance(decision, AuthorizedCommand):
-                approved[key] = decision
-                result = "approved"
-            else:
-                result = decision
+            assert reply.retry == item.get("retry", False)
+            if reply.outcome == "approved":
+                assert reply.command_id == key
+            if "evidence" in item:
+                assert reply.execution == item["evidence"]
+            result = reply.outcome
         elif op == "dispatch":
-            result = dispatch_check(cell, approved[key], SPACE, now, LIMITS)
-            if result == "ready":
-                sent[key] = encode(approved[key])
-                result = "dispatched"
-        elif op in ("revoke", "grant"):
-            event = Revoke("A", "B") if op == "revoke" else RequestGrant("B")
-            transition = handoff(cell, SPACE.interface, event)
-            cell, result = transition.cell, transition.outcome
+            release = supervisor.dispatch(key)
+            result = release.outcome
+            if release.message is not None:
+                assert release.message["op"] == "receive"
+                sent[key] = release.message["command"]
+                assert sent[key]["hold_ns"] == ACTION.hold_ns
+            else:
+                assert result != "dispatched"
+        elif op == "revoke":
+            result = supervisor.revoke("A", successor="B")
+        elif op == "grant":
+            grant = supervisor.client("B").request_control(item.get("request", "g1"))
+            assert grant.retry == item.get("retry", False)
+            result = grant.outcome
         elif op == "confirm":
-            assert retirement is not None
-            transition = confirm_retirement(
-                cell,
-                retirement["session"],
-                retirement["resource"],
-                retirement["generation"],
-            )
-            cell, result = transition.cell, transition.outcome
+            if retirement is None:
+                result = "missing"
+            else:
+                result = supervisor.observe({**retirement, **item.get("change", {})})
         else:
             message: Message = {"op": op, "now_ns": now}
             if op == "receive":
                 message["command"] = {**sent[key], **item.get("change", {})}
             if op == "retire":
-                message.update(
-                    session=INITIAL["session"], resource=SPACE.resource, generation=8
-                )
-            report = workers(message)
+                message.update(supervisor.retirement_request())
+            report = send(message)
             result = report["event"]
             assert report["at_ns"] == now
-            if result == "retired":
-                retirement = report
             if not item.get("drop"):
-                observed.observe(report)
+                if result == "retired":
+                    retirement = report
+                else:
+                    supervisor.observe(report)
         assert result == item["expect"], item
-    assert workers({"op": "inspect"})["starts"] == [sent[k] for k in case["starts"]]
+    assert send({"op": "inspect"})["starts"] == [sent[k] for k in case["starts"]]
     if "observed_execution" in case:
-        assert observed.execution(42) == case["observed_execution"]
+        assert (
+            supervisor.client("A").status("42").execution == case["observed_execution"]
+        )
+    assert [event.sequence for event in supervisor.events] == list(
+        range(1, len(supervisor.events) + 1)
+    )
+    if case["id"] == "lost_retirement_confirmation":
+        assert all(event.operation != "retired" for event in supervisor.events)
 
 
 def command(key: int = 42, **changes: Any) -> Message:
@@ -321,3 +350,79 @@ def test_command_requires_named_fields(workers: Exchange) -> None:
         "event": "invalid_message"
     }
     assert workers(dict(op="advance", now_ns=16 * MS))["event"] == "idle"
+
+
+def test_release_order_and_scoped_evidence() -> None:
+    supervisor = Supervisor(initial_cell(), SPACE, LIMITS, clock=lambda: 10 * MS)
+    client = supervisor.client("A")
+    first = client.submit("a", ACTION, expires_ns=100 * MS)
+    second = client.submit("b", ACTION, expires_ns=100 * MS)
+    assert first.command_id == 1 and second.command_id == 2
+    assert supervisor.observe(dict(event="started", id=2)) == "unknown_command"
+    assert supervisor.dispatch(2).outcome == "dispatched"
+    assert supervisor.dispatch(1).outcome == "out_of_order"
+    assert client.status("a").dispatch == "out_of_order"
+    assert client.status("b").dispatch == "dispatched"
+    assert client.request_control("a").outcome == "conflict"
+    assert client.submit("a", ACTION, expires_ns=99 * MS).outcome == "conflict"
+    assert (
+        supervisor.observe(dict(event="started", id=2, session="old"))
+        == "wrong_session"
+    )
+    assert client.status("b").execution == "unknown"
+    assert supervisor.observe(dict(event="completed", id=2)) == "completed"
+    assert supervisor.observe(dict(event="started", id=2)) == "started"
+    assert client.status("b").execution == "completed"
+
+
+@given(generation=st.integers(1, 1000), attempts=st.integers(1, 12))
+def test_only_a_new_request_can_grant_after_delivery(
+    generation: int, attempts: int
+) -> None:
+    cell = Cell(initial_cell().resources, {SPACE.resource: Owned("A", generation)})
+    now = 10
+    supervisor = Supervisor(cell, SPACE, LIMITS, clock=lambda: now)
+    client = supervisor.client("B")
+    assert supervisor.revoke("A", successor="B") == "revoked"
+    report = dict(
+        event="retired",
+        session=INITIAL["session"],
+        resource=SPACE.resource,
+        generation=generation + 1,
+        at_ns=10,
+    )
+    assert supervisor.observe({**report, "resource": "gripper"}) == "wrong_resource"
+    assert supervisor.observe({**report, "generation": True}) == "invalid_report"
+    for i in range(attempts):
+        assert client.request_control(str(i)).outcome == "refused"
+    now = 20
+    assert supervisor.observe(report) == "confirmed"
+    assert supervisor.events[-1].observed_ns == 20
+    assert supervisor.events[-1].reported_ns == 10
+    for i in range(attempts):
+        assert client.request_control(str(i)).outcome == "refused"
+    assert client.request_control("fresh").outcome == "granted"
+    assert supervisor.cell.ownership[SPACE.resource] == Owned("B", generation + 1)
+
+
+def test_only_the_session_thread_can_process_events() -> None:
+    supervisor = Supervisor(initial_cell(), SPACE, LIMITS)
+    with ThreadPoolExecutor(max_workers=1) as worker:
+        future = worker.submit(supervisor.revoke, "A", successor="B")
+        with pytest.raises(RuntimeError, match="session thread"):
+            future.result()
+    assert supervisor.cell == initial_cell()
+    assert supervisor.events == ()
+
+
+def test_reject_clock_regression_before_mutation() -> None:
+    now = 10
+    supervisor = Supervisor(initial_cell(), SPACE, LIMITS, clock=lambda: now)
+    assert (
+        supervisor.client("A").submit("a", ACTION, expires_ns=100 * MS).command_id == 1
+    )
+    now = 9
+    with pytest.raises(ValueError, match="clock"):
+        supervisor.revoke("A", successor="B")
+    assert supervisor.cell == initial_cell()
+    assert len(supervisor.events) == 1

@@ -1,0 +1,186 @@
+{
+  "cases": [
+    {
+      "id": "valid_submission",
+      "steps": [
+        {"at_ms": 10, "op": "approve", "expect": "approved"},
+        {"at_ms": 11, "op": "dispatch", "expect": "dispatched"},
+        {"at_ms": 12, "op": "receive", "expect": "received"},
+        {"at_ms": 13, "op": "advance", "expect": "started"},
+        {"at_ms": 33, "op": "advance", "expect": "completed"}
+      ],
+      "starts": [42], "observed_execution": "completed"
+    },
+    {
+      "id": "unauthorized_submission",
+      "steps": [
+        {"at_ms": 10, "op": "approve", "actor": "B", "expect": "refused"},
+        {"at_ms": 11, "op": "dispatch", "expect": "unknown_command"}
+      ],
+      "starts": []
+    },
+    {
+      "id": "identical_retry",
+      "in_flight": true,
+      "steps": [
+        {"at_ms": 15, "op": "receive", "expect": "received"},
+        {"at_ms": 16, "op": "advance", "expect": "started"},
+        {"at_ms": 17, "op": "approve", "retry": true, "evidence": "started", "expect": "approved"},
+        {"at_ms": 18, "op": "dispatch", "expect": "already_dispatched"}
+      ],
+      "starts": [42]
+    },
+    {
+      "id": "conflicting_retry",
+      "steps": [
+        {"at_ms": 10, "op": "approve", "expect": "approved"},
+        {"at_ms": 11, "op": "approve", "hold_ms": 1, "expect": "conflict"},
+        {"at_ms": 12, "op": "dispatch", "expect": "dispatched"},
+        {"at_ms": 13, "op": "receive", "expect": "received"},
+        {"at_ms": 14, "op": "advance", "expect": "started"},
+        {"at_ms": 34, "op": "advance", "expect": "completed"}
+      ],
+      "starts": [42]
+    },
+    {
+      "id": "revocation_before_release",
+      "steps": [
+        {"at_ms": 10, "op": "approve", "expect": "approved"},
+        {"at_ms": 10, "op": "revoke", "expect": "revoked"},
+        {"at_ms": 10, "op": "dispatch", "expect": "revoked"}
+      ],
+      "starts": []
+    },
+    {
+      "id": "expiry_before_release",
+      "steps": [
+        {"at_ms": 10, "op": "approve", "expect": "approved"},
+        {"at_ms": 100, "op": "dispatch", "expect": "expired"}
+      ],
+      "starts": []
+    },
+    {
+      "id": "submission_during_transfer",
+      "steps": [
+        {"at_ms": 10, "op": "revoke", "expect": "revoked"},
+        {"at_ms": 11, "op": "approve", "actor": "A", "expect": "refused"},
+        {"at_ms": 12, "op": "approve", "actor": "B", "expect": "refused"}
+      ],
+      "starts": []
+    },
+    {
+      "id": "confirmed_handoff",
+      "steps": [
+        {"at_ms": 10, "op": "revoke", "expect": "revoked"},
+        {"at_ms": 11, "op": "retire", "expect": "retired"},
+        {"at_ms": 12, "op": "confirm", "expect": "confirmed"},
+        {"at_ms": 13, "op": "grant", "expect": "granted"},
+        {"at_ms": 14, "op": "approve", "actor": "B", "expect": "approved"},
+        {"at_ms": 15, "op": "dispatch", "expect": "dispatched"},
+        {"at_ms": 16, "op": "receive", "expect": "received"},
+        {"at_ms": 17, "op": "advance", "expect": "started"}
+      ],
+      "starts": [42]
+    },
+    {
+      "id": "lost_retirement_confirmation",
+      "steps": [
+        {"at_ms": 10, "op": "revoke", "expect": "revoked"},
+        {"at_ms": 11, "op": "retire", "drop": true, "expect": "retired"},
+        {"at_ms": 12, "op": "confirm", "expect": "missing"},
+        {"at_ms": 13, "op": "grant", "expect": "refused"},
+        {"at_ms": 14, "op": "retire", "expect": "wrong_generation"},
+        {"at_ms": 100, "op": "grant", "request": "g2", "expect": "refused"}
+      ],
+      "starts": []
+    },
+    {
+      "id": "stale_retirement_confirmation",
+      "steps": [
+        {"at_ms": 10, "op": "revoke", "expect": "revoked"},
+        {"at_ms": 11, "op": "retire", "expect": "retired"},
+        {"at_ms": 12, "op": "confirm", "change": {"generation": 7}, "expect": "stale"},
+        {"at_ms": 13, "op": "grant", "expect": "refused"},
+        {"at_ms": 14, "op": "confirm", "expect": "confirmed"},
+        {"at_ms": 15, "op": "grant", "request": "g2", "expect": "granted"}
+      ],
+      "starts": []
+    },
+    {
+      "id": "wrong_session_confirmation",
+      "steps": [
+        {"at_ms": 10, "op": "revoke", "expect": "revoked"},
+        {"at_ms": 11, "op": "retire", "expect": "retired"},
+        {"at_ms": 12, "op": "confirm", "change": {"session": "previous"}, "expect": "wrong_session"},
+        {"at_ms": 13, "op": "grant", "expect": "refused"}
+      ],
+      "starts": []
+    },
+    {
+      "id": "future_generation_blocks_transfer",
+      "steps": [
+        {"at_ms": 10, "op": "revoke", "expect": "revoked"},
+        {"at_ms": 11, "op": "retire", "expect": "retired"},
+        {"at_ms": 12, "op": "confirm", "change": {"generation": 9}, "expect": "blocked"},
+        {"at_ms": 13, "op": "confirm", "expect": "blocked"},
+        {"at_ms": 14, "op": "grant", "expect": "refused"}
+      ],
+      "starts": []
+    },
+    {
+      "id": "delayed_old_command",
+      "in_flight": true,
+      "steps": [
+        {"at_ms": 20, "op": "revoke", "expect": "revoked"},
+        {"at_ms": 25, "op": "retire", "expect": "retired"},
+        {"at_ms": 30, "op": "confirm", "expect": "confirmed"},
+        {"at_ms": 35, "op": "grant", "expect": "granted"},
+        {"at_ms": 40, "op": "receive", "expect": "stale_generation"},
+        {"at_ms": 41, "op": "advance", "expect": "idle"}
+      ],
+      "starts": []
+    },
+    {
+      "id": "unknown_after_lost_start",
+      "in_flight": true,
+      "steps": [
+        {"at_ms": 13, "op": "receive", "expect": "received"},
+        {"at_ms": 14, "op": "advance", "drop": true, "expect": "started"},
+        {"at_ms": 15, "op": "approve", "retry": true, "evidence": "unknown", "expect": "approved"}
+      ],
+      "starts": [42], "observed_execution": "unknown"
+    },
+    {
+      "id": "retry_refused_grant",
+      "steps": [
+        {"at_ms": 20, "op": "revoke", "expect": "revoked"},
+        {"at_ms": 25, "op": "retire", "expect": "retired"},
+        {"at_ms": 27, "op": "grant", "expect": "refused"},
+        {"at_ms": 30, "op": "confirm", "expect": "confirmed"},
+        {"at_ms": 31, "op": "grant", "retry": true, "expect": "refused"},
+        {"at_ms": 32, "op": "grant", "request": "g2", "expect": "granted"}
+      ],
+      "starts": []
+    },
+    {
+      "id": "increasing_ids_across_owners",
+      "in_flight": true,
+      "steps": [
+        {"at_ms": 13, "op": "receive", "expect": "received"},
+        {"at_ms": 14, "op": "advance", "expect": "started"},
+        {"at_ms": 15, "op": "revoke", "expect": "revoked"},
+        {"at_ms": 16, "op": "retire", "expect": "draining"},
+        {"at_ms": 17, "op": "grant", "expect": "refused"},
+        {"at_ms": 34, "op": "advance", "expect": "completed"},
+        {"at_ms": 35, "op": "retire", "expect": "retired"},
+        {"at_ms": 36, "op": "confirm", "expect": "confirmed"},
+        {"at_ms": 37, "op": "grant", "request": "g2", "expect": "granted"},
+        {"at_ms": 38, "op": "approve", "actor": "B", "id": 43, "request": "42", "expect": "approved"},
+        {"at_ms": 39, "op": "dispatch", "id": 43, "expect": "dispatched"},
+        {"at_ms": 40, "op": "receive", "id": 43, "expect": "received"},
+        {"at_ms": 41, "op": "advance", "expect": "started"}
+      ],
+      "starts": [42, 43]
+    }
+  ]
+}

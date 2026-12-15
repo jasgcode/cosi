@@ -8,8 +8,11 @@ import pytest
 from cosi.execution.client import Exchange, Message, executor
 from cosi.execution.protocol import open_session
 from cosi.execution.stress import measure, retirement, worker
-from cosi.kernel.actions import JointSpace
+from cosi.kernel.actions import JointSpace, JointTarget
 from cosi.kernel.authorization import ExecutionLimits
+from cosi.kernel.resources import Cell, Interface, ResourceMap
+from cosi.kernel.step import Owned
+from cosi.supervisor import Supervisor
 
 MS = 1_000_000
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
@@ -201,3 +204,38 @@ def test_active_stop_wakes_during_silence(binary: Path, rust: bool, op: str) -> 
         assert send(request)["event"] == (
             "already_terminal" if op == "cancel" else "retired"
         )
+
+
+@pytest.mark.parametrize("deliver", [True, False])
+def test_live_supervisor_handoff(live: Exchange, deliver: bool) -> None:
+    limits = ExecutionLimits(SPACE.max_hold_ns, 1000 * MS)
+    resources = ResourceMap(
+        "trial", (Interface(SPACE.interface, SPACE.resource, "control"),), {}
+    )
+    cell = Cell(resources, {SPACE.resource: Owned("A", 7)})
+    supervisor = Supervisor(cell, SPACE, limits)
+    action = JointTarget(SPACE, (0.25, -0.5, 0.75), 5 * MS)
+    a, b = supervisor.client("A"), supervisor.client("B")
+    assert a.submit("a", action, expires_ns=monotonic_ns() + 900 * MS).command_id == 1
+    delayed = supervisor.dispatch(1).message
+    assert delayed is not None
+    assert supervisor.revoke("A", successor="B") == "revoked"
+    report = live(supervisor.retirement_request())
+    assert report["event"] == "retired"
+    if deliver:
+        assert supervisor.observe(report) == "confirmed"
+    grant = b.request_control("grant")
+    assert supervisor.observe(live(delayed)) == "stale_generation"
+    submission = b.submit("b", action, expires_ns=monotonic_ns() + 900 * MS)
+    if not deliver:
+        assert grant.outcome == submission.outcome == "refused"
+        assert live({"op": "inspect"})["starts"] == []
+        return
+    assert grant.outcome == "granted" and submission.command_id == 2
+    release = supervisor.dispatch(2).message
+    assert release is not None
+    assert supervisor.observe(live(release)) == "received"
+    assert supervisor.observe(live(release)) == "duplicate"
+    history = live({"op": "inspect"})
+    assert history["starts"] == [release["command"]]
+    assert b.status("b").execution == "unknown"

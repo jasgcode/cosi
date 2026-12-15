@@ -1,6 +1,6 @@
 # 0001. Keep one supervisor per cell
 
-**Status** Proposed for the first runtime.
+**Status** Implemented for [one in-memory session](../reference/command-lifecycle.md#in-memory-supervisor) with a single controlled subsystem. Durable recording remains proposed.
 
 ## Decision
 

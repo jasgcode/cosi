@@ -10,3 +10,7 @@ depends_on = []
 [[modules]]
 path = "cosi.execution"
 depends_on = ["cosi.kernel"]
+
+[[modules]]
+path = "cosi.supervisor"
+depends_on = ["cosi.kernel", "cosi.execution"]
