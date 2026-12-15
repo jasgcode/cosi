@@ -1,0 +1,24 @@
+{
+  "cases": [
+    {"id": "create_session", "events": [], "starts": []},
+    {"id": "approval", "events": ["approved"], "starts": []},
+    {"id": "refusal", "actor": "B", "events": ["refused"], "starts": []},
+    {"id": "retry", "events": ["approved", "approved"], "starts": []},
+    {"id": "conflict", "events": ["approved", "conflict"], "starts": []},
+    {"id": "commit_failed", "fault": "rollback", "events": [], "starts": []},
+    {"id": "commit_uncertain", "fault": "lost_ack", "events": ["approved", "approved"], "starts": []},
+    {"id": "crash_before_commit", "crash": "uncommitted", "events": [], "starts": []},
+    {"id": "crash_after_approval", "crash": "approved", "events": ["approved"], "execution": "unknown", "starts": []},
+    {"id": "crash_after_start", "crash": "released", "events": ["approved"], "execution": "unknown", "starts": [42]},
+    {"id": "expired_during_commit", "commit_end_ms": 100, "events": ["approved", "expired"], "starts": []},
+    {"id": "insufficient_hold", "commit_end_ms": 81, "events": ["approved", "insufficient_time"], "starts": []},
+    {"id": "revocation_before_release", "events": ["approved", "revoked", "revoked"], "starts": []},
+    {"id": "lost_retirement", "handoff": "drop", "events": ["revoked", "refused"], "starts": []},
+    {"id": "confirmed_transfer", "handoff": "deliver", "events": ["revoked", "confirmed", "granted", "approved", "dispatched", "received", "started", "completed"], "execution": "completed", "starts": [42]},
+    {"id": "lost_start", "run": "drop", "events": ["approved", "dispatched", "received"], "execution": "unknown", "starts": [42]},
+    {"id": "completion", "run": "complete", "events": ["approved", "dispatched", "received", "started", "completed"], "execution": "completed", "starts": [42]},
+    {"id": "equal_timestamps", "events": ["approved", "revoked", "revoked"], "starts": []},
+    {"id": "unsupported_version", "version": 999, "events": [], "starts": []},
+    {"id": "reopen_interrupted", "crash": "flushed", "events": ["approved", "dispatched"], "execution": "unknown", "starts": [42]}
+  ]
+}

@@ -2,7 +2,7 @@
 
 Agent A submits request 42 while it controls an arm. The supervisor approves the request, but the message arrives after B takes control. Who can still prevent 42 from starting?
 
-The supervisor can stop sending new work. The robot adapter, called the **pack**, can reject work already in transit. The [handoff model](../spec/Handoff.tla) explores what happens between revocation at the supervisor and invalidation at the pack. The [Python kernel](../src/cosi/kernel/step.py) implements the supervisor’s handoff decisions. The [in-memory supervisor](reference/command-lifecycle.md#in-memory-supervisor) owns one session’s decisions and evidence. The trial driver handles transport and controls which reports reach the supervisor. A Python or Rust process plays the pack. The journal and physical controller remain proposed.
+The supervisor can stop sending new work. The robot adapter, called the **pack**, can reject work already in transit. The [handoff model](../spec/Handoff.tla) explores what happens between revocation at the supervisor and invalidation at the pack. The [Python kernel](../src/cosi/kernel/step.py) implements the supervisor’s handoff decisions. The [in-memory supervisor](reference/command-lifecycle.md#in-memory-supervisor) owns one session’s decisions and evidence. The trial driver handles transport and controls which reports reach the supervisor. A Python or Rust process plays the pack. An optional [SQLite journal](reference/command-lifecycle.md#durable-decision-journal) preserves decisions for inspection. Offline replay and a physical controller remain proposed.
 
 ## One cell can serve several swarms
 
@@ -56,6 +56,6 @@ The caller supplies the current cell and trusted space to `check_action`. It che
 
 ## What stays open
 
-The prototype accepts Python numbers and lists or tuples. Framework tensors, ROS messages, multi-sample trajectories, a stable wire format and durable evidence storage remain open.
+The prototype accepts Python numbers and lists or tuples. Framework tensors, ROS messages, multi-sample trajectories, a stable wire format and live restart remain open.
 
 Reuse backend execution where it meets the contract. Keeping two mocks costs a second toolchain and two implementations of each rule. In return, the same trace can expose language-specific assumptions before timing comparisons. Use the [integration tree](implementation-decision-tree.md#choose-an-integration) and measurements under load before selecting a deployment runtime.

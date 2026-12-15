@@ -54,7 +54,42 @@ with executor(realtime=True) as send:
 - **Evidence.** `supervisor.events` orders decisions and delivered reports, even at equal clock readings. A report can carry an earlier pack timestamp. Never feed the independent observer's `inspect` history into the supervisor. A live start may remain unknown to the caller.
 - **Transfer.** A dropped retirement reply leaves the transfer pending. Retry while the pack reports `draining` or `retiring`. A retry after a lost final reply can return `wrong_generation`, which cannot grant B control.
 
-Run the [16 scripted cases](../../tests/fixtures/supervisor.json) and live transfer checks with `pixi run --locked just test tests/contracts/test_execution.py tests/realtime/test_mock.py -k supervisor`. Each backend runs independently. Session records stay in memory and disappear on exit. Durable commit and offline replay remain open.
+Run the [16 scripted cases](../../tests/fixtures/supervisor.json) and live transfer checks with `pixi run --locked just test tests/contracts/test_execution.py tests/realtime/test_mock.py -k supervisor`. Each backend runs independently. By default, session records disappear on exit. Opt into the journal below for recovery.
+
+## Durable decision journal
+
+Pass a [Journal](../../src/cosi/supervisor/journal.py) to opt into one local SQLite file per session. Start with a new path, a unique session ID and a build identifier. This example uses the imports, space, limits and target above.
+
+```python
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from cosi.supervisor import Journal, read_journal
+
+resources = ResourceMap("recorded", (Interface("joint", "arm", "control"),), {})
+trial = Cell(resources, {"arm": Owned("A", 7)})
+with TemporaryDirectory() as directory:
+    path = Path(directory) / "trial.sqlite"
+    with Journal(path, build="example", clock_domain="scripted") as journal:
+        now = 10 * ms
+        driver = Supervisor(trial, space, limits, journal=journal, clock=lambda: now)
+        decision = driver.client("A").submit("move", target, expires_ns=50 * ms)
+        assert decision.command_id == 1
+        now = 50 * ms
+        assert driver.dispatch(1).message is None
+    history = read_journal(path)
+    assert history.closed
+    assert history.status("A", "move").dispatch == "expired"
+```
+
+Use a persistent path outside the checkout for a real study. The synchronous writer uses WAL and full synchronization. Versioned JSON inside SQLite preserves Python integer IDs and timestamps across the full unsigned protocol range. Keep SQLite sidecar files with an interrupted database.
+
+- **Approval.** One transaction saves the original request, result, retry identity and any authorized command. A separate session record holds the initial cell and configuration. Refusals, grant requests, retries, conflicts and delivered reports also have ordered records.
+- **Release.** Recheck time and authority after approval commits. Return a valid message without another disk wait. The release record waits for the next transaction, explicit `journal.flush()`, next dispatch check or clean close. Suppressions commit immediately. Driver release, receipt and execution are distinct.
+- **Failure.** A failed or uncertain write raises `JournalError` and disables new grants and releases for that session. Revocation withdraws authority locally even if its write fails. The driver can still request retirement. A synchronous commit can delay handling incoming revocations. Keep independent expiry and stopping in the executor.
+- **Inspection.** `read_journal` opens a read-only snapshot. An open or interrupted writer has no clean close marker. An approval alone leaves dispatch and execution unknown. Reading never resumes a session or resends commands. Kernel replay remains separate.
+
+Run `pixi run --locked just test tests/contracts/test_journal.py` for the [20 cases](../../tests/fixtures/journal.json) on both mocks, live handoffs and storage checks. Killing the writer tests process failure. It establishes no power-loss or hardware timing guarantee.
 
 ## Bounded execution
 
@@ -94,7 +129,7 @@ Use `pixi run --locked python -m cosi.execution` or `cargo run --locked --quiet 
 
 Supply a nondecreasing `now_ns` on heartbeat, receive, advance, cancel and retire. IDs, generations and nanoseconds are unsigned 64-bit integers. Start at or after `not_before_ns` only if the entire hold fits by `expires_ns`. With a 20 ms hold and expiry at 100 ms, 80 ms is valid, 81 ms leaves too little time and 100 ms is expired.
 
-Use increasing IDs across owners in a session and resource. Once received, an identical delivery returns `duplicate`. Changed content for that ID returns `conflict`. Neither queues work. A lost start report leaves the supervisor’s evidence unknown until an execution report arrives. Start history and deduplication live in memory for one short trial. Restart, authenticated transport and durable decisions remain open.
+Use increasing IDs across owners in a session and resource. Once received, an identical delivery returns `duplicate`. Changed content for that ID returns `conflict`. Neither queues work. A lost start report leaves the supervisor’s evidence unknown until an execution report arrives. Start history and deduplication live in memory for one short trial. Live restart and authenticated transport remain open.
 
 ## Individual cancellation
 
@@ -211,4 +246,4 @@ An allowed access check answers who may use an interface now. Command validation
 
 For this ordering, both mock processes record exactly one start, `[43]`. If 42 arrives before invalidation and starts, it must end before B takes control.
 
-The [model checks](../../README.md#check-the-handoff) cover the handoff. The scripted tests exercise deadlines and duplicate deliveries separately. Persistence and recovery remain open.
+The [model checks](../../README.md#check-the-handoff) cover the handoff. The scripted tests exercise deadlines and duplicate deliveries separately. The optional journal preserves supervisor evidence. The mock has no restart protocol.

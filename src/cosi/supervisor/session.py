@@ -1,5 +1,5 @@
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from threading import current_thread
 from time import monotonic_ns
 
@@ -15,30 +15,8 @@ from cosi.kernel.authorization import (
 )
 from cosi.kernel.resources import Cell, confirm_retirement, handoff
 from cosi.kernel.step import Owned, RequestGrant, Revoke, Transferring
-
-
-@dataclass(frozen=True, slots=True)
-class Event:
-    sequence: int
-    observed_ns: int
-    operation: str
-    outcome: str
-    actor: str | None = None
-    request_id: str | None = None
-    command_id: int | None = None
-    retry: bool = False
-    reported_ns: int | None = None
-    generation: int | None = None
-    successor: str | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class Reply:
-    outcome: str
-    command_id: int | None = None
-    retry: bool = False
-    dispatch: str | None = None
-    execution: str = "unknown"
+from cosi.supervisor.journal import Journal
+from cosi.supervisor.records import Event, Reply
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,6 +68,7 @@ class Supervisor:
         *,
         clock: Callable[[], int] = monotonic_ns,
         first_command_id: int = 1,
+        journal: Journal | None = None,
     ):
         binding = cell.resources.by_name.get(space.interface)
         initial = cell.ownership.get(space.resource)
@@ -117,6 +96,14 @@ class Supervisor:
         self._dispatch: dict[int, str] = {}
         self._evidence = Evidence()
         self._events: list[Event] = []
+        self._journal = journal
+        if journal is not None:
+            journal.start(cell, space, limits, first_command_id)
+
+    def _record(self, event: Event, **payload: object) -> None:
+        if self._journal is not None:
+            self._journal.append(event, payload)
+        self._events.append(event)
 
     @property
     def cell(self) -> Cell:
@@ -126,9 +113,11 @@ class Supervisor:
     def events(self) -> tuple[Event, ...]:
         return tuple(self._events)
 
-    def _now(self) -> int:
+    def _now(self, *, flush: bool = False) -> int:
         if current_thread() is not self._writer:
             raise RuntimeError("Process events on the session thread")
+        if flush and self._journal is not None:
+            self._journal.flush()
         now = self._clock()
         if not uint(now) or (self._events and now < self._events[-1].observed_ns):
             raise ValueError("Invalid supervisor clock")
@@ -162,34 +151,46 @@ class Supervisor:
         now = self._now()
         key = (actor, request_id)
         previous = self._requests.get(key)
-        if previous is not None and previous.content != content:
+        next_cell = self._cell
+        command = None
+        if previous is None:
+            reply, next_cell, command = self._decide(actor, content, now)
+        elif previous.content != content:
             reply = Reply("conflict")
         else:
-            if previous is None:
-                self._requests[key] = self._decide(actor, content, now)
-            reply = self._status(actor, request_id, retry=previous is not None)
+            reply = self._status(actor, request_id, retry=True)
         operation = "submit" if isinstance(content, Submission) else "grant"
-        self._events.append(
-            Event(
-                len(self._events) + 1,
-                now,
-                operation,
-                reply.outcome,
-                actor,
-                request_id,
-                reply.command_id,
-                reply.retry,
-            )
+        event = Event(
+            len(self._events) + 1,
+            now,
+            operation,
+            reply.outcome,
+            actor,
+            request_id,
+            reply.command_id,
+            reply.retry,
+            generation=command.generation if command else None,
         )
-        return reply
+        self._record(
+            event,
+            input=asdict(content) if self._journal else None,
+            command=encode(command) if self._journal and command else None,
+        )
+        if previous is not None:
+            return reply
+        self._cell = next_cell
+        if command is not None:
+            self._commands[command.id] = command
+            self._next_id += 1
+        self._requests[key] = Request(content, reply.outcome, reply.command_id)
+        return self._status(actor, request_id)
 
     def _decide(
         self, actor: str, content: Submission | RequestGrant, now: int
-    ) -> Request:
+    ) -> tuple[Reply, Cell, AuthorizedCommand | None]:
         if isinstance(content, RequestGrant):
             transition = handoff(self._cell, self._space.interface, content)
-            self._cell = transition.cell
-            return Request(content, transition.outcome)
+            return Reply(transition.outcome), transition.cell, None
         result = authorize(
             self._cell,
             actor,
@@ -201,13 +202,11 @@ class Supervisor:
             expires_ns=content.expires_ns,
         )
         if isinstance(result, str):
-            return Request(content, result)
-        self._commands[result.id] = result
-        self._next_id += 1
-        return Request(content, "approved", result.id)
+            return Reply(result), self._cell, None
+        return Reply("approved", result.id), self._cell, result
 
     def dispatch(self, command_id: int) -> Dispatch:
-        now = self._now()
+        now = self._now(flush=True)
         command = self._commands.get(command_id) if uint(command_id) else None
         if command is None:
             result = Dispatch("unknown_command")
@@ -224,9 +223,7 @@ class Supervisor:
                 result = Dispatch(
                     "dispatched", dict(op="receive", command=encode(command))
                 )
-                self._last_released = command_id
-            self._dispatch[command_id] = result.outcome
-        self._events.append(
+        self._record(
             Event(
                 len(self._events) + 1,
                 now,
@@ -235,6 +232,10 @@ class Supervisor:
                 command_id=command_id,
             )
         )
+        if command is not None:
+            self._dispatch.setdefault(command_id, result.outcome)
+        if result.message is not None:
+            self._last_released = command_id
         return result
 
     def revoke(self, owner: str, *, successor: str) -> str:
@@ -245,7 +246,9 @@ class Supervisor:
             self._cell, self._space.interface, Revoke(owner, successor)
         )
         self._cell = transition.cell
-        self._events.append(
+        if self._journal is not None and self._journal.failed:
+            return transition.outcome
+        self._record(
             Event(
                 len(self._events) + 1,
                 now,
@@ -273,8 +276,8 @@ class Supervisor:
         event = report.get("event")
         if not isinstance(event, str):
             raise ValueError("Missing report event")
-        outcome = self._apply_report(report, event)
-        self._events.append(
+        outcome, next_cell = self._classify(report, event)
+        self._record(
             Event(
                 len(self._events) + 1,
                 now,
@@ -283,17 +286,21 @@ class Supervisor:
                 command_id=report.get("id"),
                 reported_ns=report.get("at_ns"),
                 generation=report.get("generation"),
-            )
+            ),
+            report=report,
         )
+        self._cell = next_cell
+        if outcome == event and "id" in report:
+            self._evidence.observe(report)
         return outcome
 
-    def _apply_report(self, report: Message, event: str) -> str:
+    def _classify(self, report: Message, event: str) -> tuple[str, Cell]:
         session = self._cell.resources.session
         resource = self._space.resource
         if report.get("session", session) != session:
-            return "wrong_session"
+            return "wrong_session", self._cell
         if report.get("resource", resource) != resource:
-            return "wrong_resource"
+            return "wrong_resource", self._cell
         if event == "retired":
             generation = report.get("generation")
             if (
@@ -302,13 +309,11 @@ class Supervisor:
                 or generation is None
                 or not uint(generation)
             ):
-                return "invalid_report"
+                return "invalid_report", self._cell
             transition = confirm_retirement(self._cell, session, resource, generation)
-            self._cell = transition.cell
-            return transition.outcome
+            return transition.outcome, transition.cell
         if "id" in report:
             key = report["id"]
             if not uint(key) or self._dispatch.get(key) != "dispatched":
-                return "unknown_command"
-            self._evidence.observe(report)
-        return event
+                return "unknown_command", self._cell
+        return event, self._cell

@@ -1,6 +1,6 @@
 # 0002. Make decisions replayable
 
-**Status** Implemented for [ownership handoff](../../src/cosi/kernel/step.py). Timed decisions and journal replay remain proposed.
+**Status** Implemented for [ownership handoff](../../src/cosi/kernel/step.py). The [journal](../reference/command-lifecycle.md#durable-decision-journal) records timed decisions. Offline comparison remains proposed.
 
 ## Decision
 

@@ -160,7 +160,7 @@ If meaning is unclear, compare two inputs for the same action. For ownership, sp
 
 ## Build the first shared-robot trial
 
-Both executors process queued work while the supervisor stalls. Next, record the decision durably before dispatch and test recovery.
+Both executors process queued work while the supervisor stalls. Next, compare journal latency with the in-memory baseline and test offline decision replay.
 
 | Stage | Evidence to collect |
 | --- | --- |
@@ -170,7 +170,8 @@ Both executors process queued work while the supervisor stalls. Next, record the
 | [Realtime mock](decisions/0003-realtime-first.md#first-integration-check) | Both mocks reject expired work and complete valid work during supervisor silence. Both check the issued horizon, report observed overruns and support an optional watchdog. A separate mock controller can end a hold during executor suspension. |
 | [Observation streaming](reference/observation-streaming.md) | Python captures during inference. Both executors reject commands that expire in transit. Compare age at start and tracking error across the whole trial. |
 | [In-memory supervisor](reference/command-lifecycle.md#in-memory-supervisor) | Both executors run 16 scenarios. Withhold retirement and check that a fresh grant fails. Deliver it and check that only a new request can succeed. |
-| Journal and replay | Record decisions durably before dispatch. Replay the decisions offline. Preserve unknown execution outcomes without contacting a device. |
+| [Durable journal](reference/command-lifecycle.md#durable-decision-journal) | Both executors run 20 cases. Kill the supervisor before release and after a start. Recover the same approval with unknown execution. |
+| Offline replay | Recompute the decisions and compare them with the journal. Preserve unknown execution outcomes without contacting a device. |
 | Combined trial | Run A, B and observer C together. Delay 42, then repeat with a lost retirement report. Measure queue delay, observation age at application, deadline misses and time to the last old effect. |
 
 The early mock tests isolate execution with scripted inputs. Require the full [command lifecycle](reference/command-lifecycle.md) before claiming end-to-end behavior.

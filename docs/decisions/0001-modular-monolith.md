@@ -1,6 +1,6 @@
 # 0001. Keep one supervisor per cell
 
-**Status** Implemented for [one in-memory session](../reference/command-lifecycle.md#in-memory-supervisor) with a single controlled subsystem. Durable recording remains proposed.
+**Status** Implemented for [one in-memory session](../reference/command-lifecycle.md#in-memory-supervisor) with a single controlled subsystem. [Durable recording](../reference/command-lifecycle.md#durable-decision-journal) is optional.
 
 ## Decision
 
