@@ -21,6 +21,7 @@ class Config:
     max_hold_ns: int
     max_authorization_horizon_ns: int
     execution_reserve_ns: int = 0
+    preempt_latency_ns: int = 0
     limits: ExecutionLimits = field(init=False)
 
     def __post_init__(self) -> None:
@@ -37,7 +38,7 @@ class Config:
                 self.execution_reserve_ns,
             ),
         )
-        if not uint(self.generation):
+        if not uint(self.generation) or not uint(self.preempt_latency_ns):
             raise ValueError
         if not self.limits_rad or not isinstance(self.limits_rad, list):
             raise ValueError
@@ -84,6 +85,13 @@ class Command:
             raise ValueError
 
 
+@dataclass(slots=True)
+class Running:
+    id: int
+    end_ns: int
+    due_ns: int
+
+
 class Pack:
     def __init__(self, config: Config):
         self.config = config
@@ -94,14 +102,14 @@ class Pack:
         self.cancelled: set[int] = set()
         self.last_id: int | None = None
         self.pending: Command | None = None
-        self.running: tuple[int, int] | None = None
+        self.running: Running | None = None
         self.starts: list[Command] = []
         self.peak_outstanding_ns = 0
 
     def inspect(self, now: int) -> Message:
         latest = now
         if self.running:
-            latest = max(latest, self.seen[self.running[0]].expires_ns)
+            latest = max(latest, self.seen[self.running.id].expires_ns)
         if self.pending:
             latest = max(latest, self.pending.expires_ns)
         return dict(
@@ -159,6 +167,13 @@ class Pack:
         )
         return "received"
 
+    def _request_stop(self, running: Running) -> str:
+        latency = self.config.preempt_latency_ns
+        if not latency:
+            return "already_running"
+        running.due_ns = min(running.due_ns, self.now_ns + latency)
+        return "cancelling"
+
     def _cancel(self, session: str, resource: str, generation: int, key: int) -> str:
         if error := self._routing_error(session, resource):
             return error
@@ -168,8 +183,8 @@ class Pack:
             return "draining"
         if key in self.cancelled:
             return "cancelled_before_start"
-        if self.running and self.running[0] == key:
-            return "already_running"
+        if self.running and self.running.id == key:
+            return self._request_stop(self.running)
         if self.pending and self.pending.id == key:
             if self.now_ns >= self.pending.expires_ns:
                 return "already_terminal"
@@ -185,16 +200,18 @@ class Pack:
         if (
             self.pending
             and self.pending.expires_ns <= self.now_ns
-            and (self.running is None or self.pending.expires_ns < self.running[1])
+            and (self.running is None or self.pending.expires_ns < self.running.due_ns)
         ):
             expired = self.pending
             self.pending = None
             return {"event": "expired", "id": expired.id}
         if self.running is not None:
-            key, end = self.running
-            if self.now_ns < end:
+            if self.now_ns < self.running.due_ns:
                 return {"event": "idle"}
+            key, end = self.running.id, self.running.end_ns
             self.running = None
+            if self.now_ns < end:
+                return {"event": "preempted", "id": key}
             command = self.seen[key]
             cutoff = min(
                 command.expires_ns, end - command.hold_ns + self.config.max_hold_ns
@@ -209,7 +226,8 @@ class Pack:
         if error := self._check(cmd):
             return {"event": error, "id": cmd.id}
         self.starts.append(cmd)
-        self.running = (cmd.id, self.now_ns + cmd.hold_ns)
+        end = self.now_ns + cmd.hold_ns
+        self.running = Running(cmd.id, end, end)
         return {"event": "started", "id": cmd.id}
 
     def _retire(self, session: str, resource: str, generation: int) -> Message:
@@ -222,7 +240,8 @@ class Pack:
         self.cancelled.clear()
         self.pending = None
         self.draining = self.running is not None
-        if self.draining:
+        if self.running is not None:
+            self._request_stop(self.running)
             return {"event": "draining"}
         return {
             "event": "retired",

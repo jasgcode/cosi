@@ -1,8 +1,9 @@
+import json
 from pathlib import Path
 
 import pytest
 
-from cosi.execution.client import executor
+from cosi.execution.client import Message, executor
 from cosi.execution.protocol import encode, open_session
 from cosi.execution.stress import CELL, MS, SPACE
 from cosi.kernel.actions import JointTarget
@@ -56,7 +57,7 @@ def test_cancel_before_start_is_idempotent_and_scoped(
 
 
 @pytest.mark.parametrize("rust", [False, True])
-def test_running_hold_cannot_be_cancelled(binary: Path, rust: bool) -> None:
+def test_default_running_hold_cannot_be_cancelled(binary: Path, rust: bool) -> None:
     cmd = encode(command())
     with executor(binary if rust else None) as send:
         assert send(open_session("load", 7, SPACE, LIMITS))["event"] == "opened"
@@ -124,3 +125,61 @@ def test_missing_cancellation_report_leaves_outcome_unknown() -> None:
     evidence.observe({"event": "completed", "id": 43})
     evidence.observe({"event": "already_running", "id": 43})
     assert evidence.execution(43) == "completed"
+
+
+CASES = json.loads((Path(__file__).parents[1] / "fixtures/preemption.json").read_text())
+
+
+@pytest.mark.parametrize("case", CASES, ids=lambda c: c["id"])
+@pytest.mark.parametrize("rust", [False, True])
+def test_active_preemption(binary: Path, rust: bool, case: Message) -> None:
+    cmd = encode(command())
+    with executor(binary if rust else None) as send:
+        session = open_session(
+            "load", 7, SPACE, LIMITS, preempt_latency_ns=case.get("latency_ns", MS)
+        )
+        assert send(session) == {"event": "opened"}
+        assert send(dict(op="receive", now_ns=0, command=cmd))["event"] == "received"
+        assert send(dict(op="advance", now_ns=0)) == dict(
+            event="started", id=42, at_ns=0
+        )
+        for now, op, changes, expected in case["steps"]:
+            request: Message = dict(op=op, now_ns=now)
+            if op == "receive":
+                request["command"] = {**cmd, **changes}
+            elif op == "cancel":
+                request.update({**CANCEL, **changes})
+            elif op == "retire":
+                request.update(session="load", resource="arm", generation=8)
+                request.update(changes)
+            assert send(request) == {**expected, "at_ns": now}
+        log = send({"op": "inspect"})
+        assert [c["id"] for c in log["starts"]] == case["starts"]
+        assert log["outstanding_ns"] == 0
+
+
+@pytest.mark.parametrize("rust", [False, True])
+def test_latency_is_only_configurable_at_open(binary: Path, rust: bool) -> None:
+    with executor(binary if rust else None) as send:
+        session = open_session("load", 7, SPACE, LIMITS)
+        for invalid in (True, -1, 2**64, None):
+            assert send({**session, "preempt_latency_ns": invalid}) == {
+                "event": "invalid_message"
+            }
+        assert send(session) == {"event": "opened"}
+        assert send(dict(**CANCEL, now_ns=0, preempt_latency_ns=1)) == {
+            "event": "invalid_message"
+        }
+
+
+@pytest.mark.parametrize("outcome", ["completed", "overrun", "preempted"])
+def test_stop_acknowledgement_is_nonterminal(outcome: str) -> None:
+    from cosi.execution.protocol import Evidence
+
+    evidence = Evidence()
+    for event in ("started", "cancelling", "started"):
+        evidence.observe(dict(event=event, id=42))
+    assert evidence.execution(42) == "cancelling"
+    for event in (outcome, "cancelling", "already_running"):
+        evidence.observe(dict(event=event, id=42))
+    assert evidence.execution(42) == outcome

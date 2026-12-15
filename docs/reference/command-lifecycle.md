@@ -36,14 +36,14 @@ Use `pixi run --locked python -m cosi.execution` or `cargo run --locked --quiet 
 
 | Operation | Effect |
 | --- | --- |
-| `open` | Bind one session, resource, generation, space ID, ordered joint limits in radians, maximum hold and authorization horizon for the process lifetime. |
+| `open` | Bind one session, resource, generation, space ID, ordered joint limits in radians, hold cap, authorization horizon, reserve and optional mock stop latency for the process lifetime. |
 | `receive` | Validate the command. Reserve one pending slot. A running hold can coexist with one pending target. |
 | `advance` | Expire queued work, finish a due hold or consider one pending start. Return at most one transition per call. Repeat the timestamp for a second transition. |
-| `cancel` | Withdraw one command in the current ownership generation before it starts. |
-| `retire` | Install the next generation and discard queued work. A running hold blocks new work. After observing completion, repeat retirement for that generation to obtain confirmation. |
+| `cancel` | Withdraw one command in the current generation. For a running hold, request a stop if enabled. |
+| `retire` | Install the next generation and discard queued work. A running hold blocks new work. After observing the hold end, repeat retirement for that generation to obtain confirmation. |
 | `inspect` | Return full commands in start order to the test observer. The supervisor cannot infer these starts from delivery alone. |
 
-Supply a nondecreasing `now_ns` on receive, advance and retire. IDs, generations and nanoseconds are unsigned 64-bit integers. Start at or after `not_before_ns` only if the entire hold fits by `expires_ns`. With a 20 ms hold and expiry at 100 ms, 80 ms is valid, 81 ms leaves too little time and 100 ms is expired.
+Supply a nondecreasing `now_ns` on receive, advance, cancel and retire. IDs, generations and nanoseconds are unsigned 64-bit integers. Start at or after `not_before_ns` only if the entire hold fits by `expires_ns`. With a 20 ms hold and expiry at 100 ms, 80 ms is valid, 81 ms leaves too little time and 100 ms is expired.
 
 Use increasing IDs across owners in a session and resource. Once received, an identical delivery returns `duplicate`. Changed content for that ID returns `conflict`. Neither queues work. A lost start report leaves the supervisor’s evidence unknown until an execution report arrives. Start history and deduplication live in memory for one short trial. Restart, authenticated transport and durable decisions remain open.
 
@@ -54,21 +54,32 @@ Use `cancel_request(cell, actor, command)` with the supervisor’s original auth
 | Pack state when it processes cancellation | Reply and effect |
 | --- | --- |
 | In flight or waiting in the pending slot | `cancelled_before_start` removes the pending target if present. The pack remembers its ID and refuses delayed deliveries. Retries return the same result within the generation. |
-| Running | `already_running` leaves the hold in progress. Wait for completion or overrun. |
+| Running, default | `already_running` leaves the hold in progress. Wait for completion or overrun. |
+| Running, preemption enabled | `cancelling` acknowledges a request. The command still occupies the running slot. |
 | Previously accepted and finished or expired | `already_terminal` leaves the recorded outcome unchanged. This reply alone cannot tell the supervisor whether the action ever started. |
 | Wrong session, resource or generation | Refuse without changing any target. |
 
 A cancellation concerns one ID. Other commands keep their slots and the current owner retains control. Only retirement can establish a generation change. The scheduler processes due transitions before live requests. An earlier send time alone cannot win a race with a start. Missing replies leave the last observed evidence unchanged.
 
-Cancellation records live in memory until generation retirement. The mocks trust the supervisor to issue IDs, scope requests and keep sessions short. Cancellation before receipt cannot authenticate the original command independently. Persistent recovery, long-running memory limits and interruption of running work remain open.
+Cancellation records live in memory until generation retirement. The mocks trust the supervisor to issue IDs, scope requests and keep sessions short. Cancellation before receipt cannot authenticate the original command independently. Persistent recovery and long-running memory limits remain open.
+
+## Active preemption
+
+Set `preempt_latency_ns` on `open_session` to simulate how long a controller takes to stop. Zero or omission lets running work finish. A positive value schedules a wake that many nanoseconds after the pack first accepts a stop. Neither a command nor its cancellation can set the latency. Retries never postpone the wake. The full hold and reserve must still fit at admission and start.
+
+In the [shared traces](../../tests/fixtures/preemption.json), 42 starts at 0 and should finish at 4 ms. A cancellation at 1 ms with a 1 ms stop delay yields `cancelling`. At 2 ms the pack can observe `preempted` and then consider queued 43. It rechecks 43 against its own window. Until the pack observes the end, 43 cannot start.
+
+The scheduler wakes for the earliest of a stop, normal finish and pending expiry. Only an observed end strictly before the nominal finish counts as `preempted`. At or after that finish, the result is `completed` or, past the original cutoff, `overrun`. All three use the observation time. A lost end report can leave the supervisor at `cancelling`.
+
+Retirement also requests a stop when enabled. It immediately discards queued work and blocks both generations while draining. Even after `preempted`, the supervisor needs a matching `retired` reply before granting control. The [handoff model](../../spec/Handoff.tla) represents the end of 42 without modeling how it ended. These mocks simulate a delay and provide no physical stopping guarantee.
 
 ## Realtime execution
 
-Pass `--realtime` to either executor or use `executor(binary, realtime=True)` in the client. Open the same session. Use the host monotonic clock for command windows. Omit `now_ns` from receive and retire. The worker rejects clock injection and external advance requests.
+Pass `--realtime` to either executor or use `executor(binary, realtime=True)` in the client. Open the same session. Use the host monotonic clock for command windows. Omit `now_ns` from receive, cancel and retire. The worker rejects clock injection and external advance requests.
 
-A receive can include a test-only `delay_ns` to hold the pending slot after receipt. A duplicate cannot change this release time. Expiry wakes the scheduler even when the pending command is delayed or another hold is running. When the scheduler wakes it checks the actual clock before starting. A running hold finishes at the first observed wake after its nominal end. Its completion can therefore be late even if its start was eligible.
+A receive can include a test-only `delay_ns` to hold the pending slot after receipt. A duplicate cannot change this release time. Expiry wakes the scheduler even when the pending command is delayed or another hold is running. When the scheduler wakes it checks the actual clock before starting. Without preemption, a running hold finishes at the first observed wake at or after its nominal end. Its completion can therefore be late even if its start was eligible.
 
-Inspect returns the start history and a timestamped `events` list of autonomous starts, completions, overruns and refusals. The scheduler runs independently of pipe reads. Inspection copies the history and can perturb execution. Take snapshots after short runs. See the [stress procedure](../decisions/0003-realtime-first.md#run-a-load-sweep).
+Inspect returns the start history and a timestamped `events` list of autonomous starts, preemptions, completions, overruns and refusals. The scheduler runs independently of pipe reads. Inspection copies the history and can perturb execution. Take snapshots after short runs. See the [stress procedure](../decisions/0003-realtime-first.md#run-a-load-sweep).
 
 ## Proposed runtime rules
 

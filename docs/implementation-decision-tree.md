@@ -123,6 +123,8 @@ Both histories must contain only `[43]`. In `lost_start_report`, the pack record
 
 Check the [limits](reference/command-lifecycle.md#bounded-execution) before accepting a target. A short hold with a distant expiry can still arrive long after revocation. Run `pixi run --locked just execution` for the scripted boundary cases. Use `pixi run --locked just stress --handoff` to compare a full hold with a shorter one under the same cap. Compare terminal overruns separately from the time until the arm can transfer.
 
+Can the pack interrupt a running hold? By default it drains. For a mock with [active preemption](reference/command-lifecycle.md#active-preemption), test the race between the stop and normal completion. In both cases the next owner still needs a matching retirement confirmation.
+
 ## Choose the next task
 
 ```mermaid

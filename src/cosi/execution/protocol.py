@@ -6,12 +6,18 @@ from cosi.kernel.resources import Cell
 
 
 def open_session(
-    session: str, generation: int, space: JointSpace, limits: ExecutionLimits
+    session: str,
+    generation: int,
+    space: JointSpace,
+    limits: ExecutionLimits,
+    *,
+    preempt_latency_ns: int = 0,
 ) -> dict[str, Any]:
     if limits.max_hold_ns > space.max_hold_ns:
         raise ValueError("Hold cap exceeds action space")
     return dict(
         op="open",
+        preempt_latency_ns=preempt_latency_ns,
         session=session,
         resource=space.resource,
         generation=generation,
@@ -64,7 +70,13 @@ class Evidence:
                 self._execution.setdefault(key, "cancelled_before_start")
             case {"event": ("started" | "already_running"), "id": key}:
                 self._execution.setdefault(key, "started")
-            case {"event": ("completed" | "overrun") as outcome, "id": key}:
+            case {"event": "cancelling", "id": key}:
+                if self.execution(key) in ("unknown", "started"):
+                    self._execution[key] = "cancelling"
+            case {
+                "event": ("completed" | "overrun" | "preempted") as outcome,
+                "id": key,
+            }:
                 self._execution[key] = outcome
 
     def execution(self, command_id: int) -> str:

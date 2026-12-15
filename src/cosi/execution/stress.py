@@ -49,6 +49,8 @@ def worker(
     cpus: list[int] | None,
     limits: ExecutionLimits,
     tight_timers: bool = False,
+    *,
+    preempt_latency_ns: int = 0,
 ) -> Generator[Exchange]:
     original = os.sched_getaffinity(0)
     slack = Path("/proc/self/timerslack_ns")
@@ -62,7 +64,10 @@ def worker(
             if default is not None:
                 slack.write_text(default)
             os.sched_setaffinity(0, {cpus[0]} if cpus else original)
-            if send(open_session("load", 7, SPACE, limits)) != {"event": "opened"}:
+            session = open_session(
+                "load", 7, SPACE, limits, preempt_latency_ns=preempt_latency_ns
+            )
+            if send(session) != {"event": "opened"}:
                 raise RuntimeError("Executor did not open")
             yield send
     finally:
@@ -90,7 +95,12 @@ def stats(values: list[int]) -> dict[str, float]:
 
 
 def retirement(
-    send: Exchange, hold_ms: int, gap_ms: int, limits: ExecutionLimits
+    send: Exchange,
+    hold_ms: int,
+    gap_ms: int,
+    limits: ExecutionLimits,
+    *,
+    preempt_latency_ns: int = 0,
 ) -> Message:
     action = JointTarget(SPACE, (0.25, -0.5, 0.75), hold_ms * MS)
     t = monotonic_ns()
@@ -165,12 +175,21 @@ def retirement(
     start, end = (e["at_ns"] for e in events)
     if not (
         receipt["at_ns"] <= start <= invalidation
-        and start + hold_ms * MS <= end
         and start + hold_ms * MS + limits.execution_reserve_ns <= cmd["expires_ns"]
         and end <= report["at_ns"]
     ):
         raise RuntimeError(log)
-    excess = check_finish(events[1], start, cmd["expires_ns"], limits)
+    if end < start + cmd["hold_ns"]:
+        if not (
+            preempt_latency_ns > 0
+            and first["event"] == "draining"
+            and end >= invalidation + preempt_latency_ns
+            and events[1]["event"] == "preempted"
+        ):
+            raise RuntimeError(log)
+        excess = 0
+    else:
+        excess = check_finish(events[1], start, cmd["expires_ns"], limits)
     return dict(
         **result,
         cancelled=False,
@@ -343,12 +362,21 @@ def main() -> None:
     parser.add_argument("--stall-ms", type=int, default=0)
     parser.add_argument("--tight-timers", action="store_true")
     parser.add_argument("--handoff", action="store_true")
+    parser.add_argument(
+        "--preempt-us",
+        type=int,
+        default=0,
+        help="Mock stop latency for --handoff. Zero drains running holds.",
+    )
     parser.add_argument("--burst", type=int, default=1)
     parser.add_argument("--max-hold-ms", type=int, default=5)
     parser.add_argument("--horizon-ms", type=int, default=8)
     parser.add_argument("--reserve-us", nargs="+", type=int, default=[0])
     parser.add_argument("--hold-us", type=int)
     args = parser.parse_args()
+    latency = args.preempt_us * 1000
+    if not 0 <= latency < 2**64 or (latency and not args.handoff):
+        parser.error("--preempt-us needs --handoff and must fit unsigned nanoseconds")
     if any(not 0 <= us < args.max_hold_ms * 1000 for us in args.reserve_us):
         parser.error("Reserve must be nonnegative and smaller than the hold cap")
     if args.hold_us is not None and (
@@ -380,13 +408,22 @@ def main() -> None:
             reserves = args.reserve_us if rep % 2 == 0 else args.reserve_us[::-1]
             for us, binary in product(reserves, engines):
                 limits = replace(base, execution_reserve_ns=1000 * us)
-                with worker(binary, args.cpus, limits, args.tight_timers) as send:
+                with worker(
+                    binary,
+                    args.cpus,
+                    limits,
+                    args.tight_timers,
+                    preempt_latency_ns=latency,
+                ) as send:
                     if isinstance(scenario, tuple):
                         hold, gap = scenario
                         result = dict(
                             hold_ms=hold,
                             gap_ms=gap,
-                            **retirement(send, hold, gap, limits),
+                            preempt_us=args.preempt_us,
+                            **retirement(
+                                send, hold, gap, limits, preempt_latency_ns=latency
+                            ),
                         )
                     else:
                         result = measure(

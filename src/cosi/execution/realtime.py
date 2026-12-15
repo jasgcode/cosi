@@ -27,7 +27,7 @@ class Realtime:
     def due(self) -> int | None:
         pending = self.pack.pending
         if self.pack.running:
-            end = self.pack.running[1]
+            end = self.pack.running.due_ns
             return min(end, pending.expires_ns) if pending else end
         if pending:
             return min(pending.expires_ns, max(self.release, pending.not_before_ns))

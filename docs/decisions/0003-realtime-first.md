@@ -26,6 +26,7 @@ pixi run --locked just stress --rates 1000 --stall-ms 20
 pixi run --locked just stress --rates 1000 --burst 8
 pixi run --locked just stress --handoff --repeats 10
 pixi run --locked just stress --handoff --max-hold-ms 20 --horizon-ms 1000 --repeats 10
+pixi run --locked just stress --handoff --max-hold-ms 20 --horizon-ms 1000 --repeats 10 --preempt-us 1000
 ```
 
 The stress profile defaults to a 5 ms hold cap and an 8 ms horizon. These are experiment inputs. Each scheduled target expires one period or one horizon after its planned arrival, whichever comes first. Unless overridden by `--hold-us`, its hold lasts a quarter period capped at 100 µs. Compare multiple `--reserve-us` values with the same requested hold. The driver reverses reserve and executor order on alternate repetitions. Count refusals as missed work even when they prevent overruns. The sender keeps a fixed schedule, including attempts missed while waiting for earlier receipts. It spins near release and can use an entire core. Bursts share one arrival and deadline. The one-slot queue can refuse work.
@@ -34,7 +35,9 @@ Count on-time completions as `(outcomes.completed - late_completions) / attempts
 
 Pass `--cpus S E` with two allowed CPU numbers for affinity. Compare defaults with `--tight-timers` to request 1 ns of Linux timer slack for the child. This temporarily changes the launcher’s slack during spawn and restores it immediately. No scheduling priority changes. Smaller slack can cost power and CPU time.
 
-The handoff experiment measures revocation to invalidation and to the old hold’s observed completion. The driver compares immediate retirement with delays of 5 and 20 ms. Delayed cases release queued work 2 ms after receipt. A fourth case reserves 1 ms of hold headroom where possible. If the window cannot fit, count the refusal separately. The mock lets a running hold finish. A 20 ms hold can outlast a 10 ms response budget even with immediate invalidation. Physical effects and controller stop behavior remain unmeasured.
+The handoff experiment measures revocation to invalidation and to the old hold’s observed completion. The driver compares immediate retirement with delays of 5 and 20 ms. Delayed cases release queued work 2 ms after receipt. A fourth case reserves 1 ms of hold headroom where possible. If the window cannot fit, count the refusal separately. The default lets running holds finish. A 20 ms hold can outlast a 10 ms response budget even with immediate invalidation.
+
+Compare the last two runs to test [active preemption](../reference/command-lifecycle.md#active-preemption) with a simulated 1 ms stop delay. For started holds, `last_effect_us` measures revocation to the observed end. Subtract `invalidation_us` to isolate the interval after the pack received retirement. A late invalidation can consume the entire response budget before the stop begins. The driver waits before retrying retirement, so these times exclude confirmation and grant latency. Physical stopping behavior remains unmeasured.
 
 ## What to measure
 

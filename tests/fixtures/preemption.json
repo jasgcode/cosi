@@ -1,0 +1,110 @@
+[
+  {
+    "id": "retry_does_not_postpone_stop_or_interrupt_successor",
+    "steps": [
+      [500000, "receive", {"id":43}, {"event":"received","id":43}],
+      [1000000, "cancel", {}, {"event":"cancelling","id":42}],
+      [1500000, "cancel", {}, {"event":"cancelling","id":42}],
+      [1999999, "advance", {}, {"event":"idle"}],
+      [2000000, "advance", {}, {"event":"preempted","id":42}],
+      [2000000, "advance", {}, {"event":"started","id":43}],
+      [2000001, "cancel", {}, {"event":"already_terminal","id":42}],
+      [3000000, "advance", {}, {"event":"idle"}],
+      [6000000, "advance", {}, {"event":"completed","id":43}]
+    ],
+    "starts": [42,43]
+  },
+  {
+    "id": "retire_discards_queue_and_requires_observed_end",
+    "steps": [
+      [0, "receive", {"id":43}, {"event":"received","id":43}],
+      [1000000, "retire", {}, {"event":"draining"}],
+      [1100000, "cancel", {}, {"event":"stale_generation","id":42}],
+      [1500000, "receive", {"id":44,"generation":8}, {"event":"draining","id":44}],
+      [2000000, "retire", {}, {"event":"draining"}],
+      [2100000, "advance", {}, {"event":"preempted","id":42}],
+      [2100000, "receive", {"id":44,"generation":8}, {"event":"draining","id":44}],
+      [2100000, "retire", {}, {"event":"retired","session":"load","resource":"arm","generation":8}],
+      [2100000, "advance", {}, {"event":"idle"}]
+    ],
+    "starts": [42]
+  },
+  {
+    "id": "retire_preserves_earlier_stop_request",
+    "steps": [
+      [0, "cancel", {}, {"event":"cancelling","id":42}],
+      [500000, "retire", {}, {"event":"draining"}],
+      [1000000, "advance", {}, {"event":"preempted","id":42}],
+      [1000000, "retire", {}, {"event":"retired","session":"load","resource":"arm","generation":8}]
+    ],
+    "starts": [42]
+  },
+  {
+    "id": "wrong_scope_and_wrong_id_cannot_interrupt",
+    "steps": [
+      [0, "cancel", {"generation":6}, {"event":"stale_generation","id":42}],
+      [0, "cancel", {"resource":"leg"}, {"event":"wrong_resource","id":42}],
+      [0, "cancel", {"session":"other"}, {"event":"wrong_session","id":42}],
+      [0, "cancel", {"id":43}, {"event":"cancelled_before_start","id":43}],
+      [0, "retire", {"generation":9}, {"event":"wrong_generation"}],
+      [1000000, "advance", {}, {"event":"idle"}],
+      [4000000, "advance", {}, {"event":"completed","id":42}]
+    ],
+    "starts": [42]
+  },
+  {
+    "id": "pending_expiry_precedes_stop",
+    "steps": [
+      [0, "receive", {"id":43,"hold_ns":500000,"expires_ns":1500000}, {"event":"received","id":43}],
+      [1000000, "cancel", {}, {"event":"cancelling","id":42}],
+      [2000000, "advance", {}, {"event":"expired","id":43}],
+      [2000000, "advance", {}, {"event":"preempted","id":42}]
+    ],
+    "starts": [42]
+  },
+  {
+    "id": "stop_precedes_later_pending_expiry_on_late_wake",
+    "steps": [
+      [0, "receive", {"id":43,"hold_ns":500000,"expires_ns":2500000}, {"event":"received","id":43}],
+      [1000000, "cancel", {}, {"event":"cancelling","id":42}],
+      [3000000, "advance", {}, {"event":"preempted","id":42}],
+      [3000000, "advance", {}, {"event":"expired","id":43}]
+    ],
+    "starts": [42]
+  },
+  {
+    "id": "completion_wins_tie",
+    "steps": [
+      [3000000, "cancel", {}, {"event":"cancelling","id":42}],
+      [3999999, "advance", {}, {"event":"idle"}],
+      [4000000, "advance", {}, {"event":"completed","id":42}]
+    ],
+    "starts": [42]
+  },
+  {
+    "id": "late_observation_cannot_claim_early_stop",
+    "steps": [
+      [0, "cancel", {}, {"event":"cancelling","id":42}],
+      [4500000, "advance", {}, {"event":"completed","id":42}]
+    ],
+    "starts": [42]
+  },
+  {
+    "id": "stop_request_cannot_hide_overrun",
+    "steps": [
+      [0, "cancel", {}, {"event":"cancelling","id":42}],
+      [5000001, "advance", {}, {"event":"overrun","id":42,"overrun_ns":1}]
+    ],
+    "starts": [42]
+  },
+  {
+    "id": "slow_stop_cannot_extend_or_wrap_hold",
+    "latency_ns": 18446744073709551615,
+    "steps": [
+      [1, "cancel", {}, {"event":"cancelling","id":42}],
+      [2, "advance", {}, {"event":"idle"}],
+      [4000000, "advance", {}, {"event":"completed","id":42}]
+    ],
+    "starts": [42]
+  }
+]

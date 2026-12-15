@@ -16,6 +16,8 @@ struct Config {
     max_authorization_horizon_ns: u64,
     #[serde(default)]
     execution_reserve_ns: u64,
+    #[serde(default)]
+    preempt_latency_ns: u64,
 }
 
 #[derive(Serialize, Deserialize, PartialEq)]
@@ -80,6 +82,22 @@ fn named_command<'de, D: Deserializer<'de>>(input: D) -> Result<Command, D::Erro
     input.deserialize_map(NamedCommand)
 }
 
+struct Running {
+    id: u64,
+    end_ns: u64,
+    due_ns: u64,
+}
+
+impl Running {
+    fn request_stop(&mut self, now: u64, latency: u64) -> &'static str {
+        if latency == 0 {
+            return "already_running";
+        }
+        self.due_ns = self.due_ns.min(now.saturating_add(latency));
+        "cancelling"
+    }
+}
+
 struct Pack {
     config: Config,
     now: u64,
@@ -88,7 +106,7 @@ struct Pack {
     cancelled: HashSet<u64>,
     last_id: Option<u64>,
     pending: Option<u64>,
-    running: Option<(u64, u64)>,
+    running: Option<Running>,
     starts: Vec<u64>,
     peak_outstanding_ns: u64,
 }
@@ -212,8 +230,8 @@ impl Pack {
         if self.cancelled.contains(&id) {
             return "cancelled_before_start";
         }
-        if self.running.is_some_and(|(key, _)| key == id) {
-            return "already_running";
+        if let Some(running) = self.running.as_mut().filter(|r| r.id == id) {
+            return running.request_stop(self.now, self.config.preempt_latency_ns);
         }
         if self.pending == Some(id) {
             if self.now >= self.seen[&id].expires_ns {
@@ -234,7 +252,7 @@ impl Pack {
         let latest = self
             .pending
             .into_iter()
-            .chain(self.running.map(|(id, _)| id))
+            .chain(self.running.as_ref().map(|r| r.id))
             .map(|id| self.seen[&id].expires_ns)
             .max()
             .unwrap_or(now);
@@ -244,16 +262,20 @@ impl Pack {
     fn advance(&mut self) -> Value {
         if let Some(id) = self.pending {
             let expiry = self.seen[&id].expires_ns;
-            if expiry <= self.now && self.running.is_none_or(|(_, end)| expiry < end) {
+            if expiry <= self.now && self.running.as_ref().is_none_or(|r| expiry < r.due_ns) {
                 self.pending = None;
                 return json!({"event":"expired","id":id});
             }
         }
-        if let Some((id, end)) = self.running {
-            if self.now < end {
+        if let Some(running) = &self.running {
+            if self.now < running.due_ns {
                 return json!({"event":"idle"});
             }
+            let (id, end) = (running.id, running.end_ns);
             self.running = None;
+            if self.now < end {
+                return json!({"event":"preempted","id":id});
+            }
             let command = &self.seen[&id];
             let cutoff = command
                 .expires_ns
@@ -275,7 +297,12 @@ impl Pack {
             return json!({"event":error,"id":id});
         }
         self.starts.push(id);
-        self.running = Some((id, self.now + c.hold_ns));
+        let end_ns = self.now + c.hold_ns;
+        self.running = Some(Running {
+            id,
+            end_ns,
+            due_ns: end_ns,
+        });
         json!({"event":"started","id":id})
     }
 
@@ -294,7 +321,8 @@ impl Pack {
         self.cancelled.clear();
         self.pending = None;
         self.draining = self.running.is_some();
-        if self.draining {
+        if let Some(running) = &mut self.running {
+            running.request_stop(self.now, self.config.preempt_latency_ns);
             return json!({"event":"draining"});
         }
         json!({"event":"retired","session":session,"resource":resource,"generation":generation})

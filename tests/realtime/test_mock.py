@@ -104,12 +104,21 @@ def test_duplicate_does_not_extend_delay(live: Exchange) -> None:
 
 
 @pytest.mark.parametrize("rust", [False, True])
-def test_measured_handoff(binary: Path, rust: bool) -> None:
+@pytest.mark.parametrize("latency", [0, MS])
+def test_measured_handoff(binary: Path, rust: bool, latency: int) -> None:
     limits = ExecutionLimits(20 * MS, 1000 * MS)
-    with worker(binary if rust else None, None, limits) as send:
-        sample = retirement(send, 20, 5, limits)
+    with worker(
+        binary if rust else None, None, limits, preempt_latency_ns=latency
+    ) as send:
+        sample = retirement(send, 20, 5, limits, preempt_latency_ns=latency)
     assert sample["invalidation_us"] >= 5000
-    if not sample["cancelled"]:
+    if sample["outcome"] == "preempted":
+        assert latency and sample["draining"]
+        assert (
+            round((sample["last_effect_us"] - sample["invalidation_us"]) * 1000)
+            >= latency
+        )
+    elif not sample["cancelled"]:
         assert round((sample["last_effect_us"] - sample["start_us"]) * 1000) >= 20 * MS
 
 
@@ -159,3 +168,36 @@ def test_individual_cancellation_survives_silence(live: Exchange, queued: bool) 
     assert log["starts"] == [next_cmd]
     assert [e["id"] for e in log["events"]] == [43, 43]
     assert log["outstanding_ns"] == 0
+
+
+@pytest.mark.parametrize("rust", [False, True])
+@pytest.mark.parametrize("op", ["cancel", "retire"])
+def test_active_stop_wakes_during_silence(binary: Path, rust: bool, op: str) -> None:
+    from dataclasses import replace
+
+    space = replace(SPACE, max_hold_ns=500 * MS)
+    limits = ExecutionLimits(space.max_hold_ns, 1000 * MS)
+    with executor(binary if rust else None, realtime=True) as send:
+        session = open_session("trial", 7, space, limits, preempt_latency_ns=MS)
+        assert send(session) == {"event": "opened"}
+        cmd = {**target(), "hold_ns": space.max_hold_ns}
+        assert send(dict(op="receive", command=cmd))["event"] == "received"
+        request: Message = dict(op=op, session="trial", resource="arm", generation=8)
+        if op == "cancel":
+            request.update(id=42, generation=7)
+        receipt = send(request)
+        assert receipt["event"] == ("cancelling" if op == "cancel" else "draining")
+        sleep(0.1)
+        wake = monotonic_ns()
+        log = send(dict(op="inspect"))
+        assert log["starts"] == [cmd]
+        start, stop = log["events"]
+        assert start["event"] == "started"
+        assert stop == dict(event="preempted", at_ns=stop["at_ns"], id=42)
+        assert start["at_ns"] <= receipt["at_ns"]
+        assert receipt["at_ns"] + MS <= stop["at_ns"] < wake
+        assert stop["at_ns"] < start["at_ns"] + cmd["hold_ns"]
+        assert log["outstanding_ns"] == 0
+        assert send(request)["event"] == (
+            "already_terminal" if op == "cancel" else "retired"
+        )

@@ -44,7 +44,8 @@ struct Scheduler {
 impl Scheduler {
     fn due(&self) -> Option<u64> {
         let pending = self.pack.pending.map(|id| &self.pack.seen[&id]);
-        if let Some((_, end)) = self.pack.running {
+        if let Some(running) = &self.pack.running {
+            let end = running.due_ns;
             return Some(pending.map_or(end, |c| end.min(c.expires_ns)));
         }
         pending.map(|c| c.expires_ns.min(self.release.max(c.not_before_ns)))
