@@ -116,6 +116,16 @@ Binding has a one-second budget. Each subsequent exchange has one monotonic dead
 
 A timeout, broken stream, mismatched reply or impossible terminal time closes the link and leaves the session uncertain. An accepted command may still run. Neither executor reconnects or replays the command. A fresh socket cannot clear the uncertainty. See the [transport fixtures](../../tests/realtime/test_transport.py) and [measurement procedure](../decisions/0003-realtime-first.md#measure-connection-reuse).
 
+### Asynchronous controller worker
+
+Use `--realtime --controller PATH --persistent --async-ipc` with either executor. After binding, one worker thread handles socket exchanges. The scheduler alone updates execution state. It can process heartbeats, expire pending work and record stop requests while a reply is outstanding. Inspection shows the operation in `transport.in_flight`. The supervisor still sends one request at a time.
+
+- **Dispatch.** An unacknowledged start occupies the execution slot. One successor may wait. Another receives `busy`. A cancellation during dispatch returns `cancelling` if preemption is enabled or `dispatching` otherwise. The start may already have happened.
+- **Stop.** At most one exchange may use the stream. A stop can wait behind a delayed reply. A matching terminal report establishes how the hold ended. Watchdog expiry discards pending work and blocks future starts even if the controller later supplies evidence about the old command.
+- **Retirement.** Retry `retire` with the same session, resource and generation. `draining` means earlier work is unresolved. `retiring` means controller confirmation is pending. Only a matching `retired` reply permits transfer. The old watchdog remains in force through the final retry. Expiry blocks confirmation even if the controller acknowledged retirement.
+
+The [worker fixtures](../../tests/realtime/test_async_ipc.py) hold replies back to exercise those races. [Compare both modes](../decisions/0003-realtime-first.md#test-the-ipc-worker) under load and during delayed exchanges.
+
 ## Proposed runtime rules
 
 | Stage | Observable outcome |

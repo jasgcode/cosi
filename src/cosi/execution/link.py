@@ -1,5 +1,8 @@
 import json
 import socket
+from dataclasses import dataclass
+from queue import Queue, ShutDown, SimpleQueue
+from threading import Thread
 from time import monotonic_ns
 
 from cosi.execution.client import Message
@@ -51,14 +54,14 @@ class Link:
             connections=self.connections,
             exchanges=self.exchanges,
             closed=self.closed,
-            samples=self.samples,
+            samples=self.samples.copy() if self.samples is not None else None,
         )
 
-    def exchange(self, msg: Message) -> Message:
+    def exchange(self, msg: Message, *, deadline_ns: int | None = None) -> Message:
         if self.closed:
             raise ConnectionError("Controller session closed")
         try:
-            return self._exchange(msg)
+            return self._exchange(msg, deadline_ns)
         except (OSError, ValueError, RecursionError) as error:
             self.close()
             raise ConnectionError("Controller exchange failed") from error
@@ -66,9 +69,12 @@ class Link:
             if not self.persistent:
                 self.disconnect()
 
-    def _exchange(self, msg: Message) -> Message:
+    def _exchange(self, msg: Message, deadline: int | None) -> Message:
         started = monotonic_ns()
-        deadline = started + (BIND_NS if msg["op"] == "bind" else self.budget_ns)
+        if deadline is None:
+            deadline = started + (BIND_NS if msg["op"] == "bind" else self.budget_ns)
+        elif started >= deadline:
+            raise TimeoutError("Controller request expired in transit")
         self.exchanges += 1
         data = (
             json.dumps({**msg, "exchange_id": self.exchanges}, allow_nan=False).encode()
@@ -119,3 +125,51 @@ class Link:
                 )
             )
         return response
+
+
+@dataclass(frozen=True, slots=True)
+class Exchange:
+    request: Message
+    submitted_ns: int
+    deadline_ns: int
+
+
+@dataclass(frozen=True, slots=True)
+class Result:
+    exchange: Exchange
+    response: Message | None
+
+
+class LinkWorker:
+    def __init__(self, link: Link, events: SimpleQueue[Message | Result | None]):
+        self.link = link
+        self.events = events
+        self.requests: Queue[Exchange] = Queue(maxsize=1)
+        self.thread = Thread(target=self.run, daemon=True)
+        self.thread.start()
+
+    def submit(self, request: Message, now: int) -> Exchange:
+        item = Exchange(request, now, now + self.link.budget_ns)
+        self.requests.put_nowait(item)
+        return item
+
+    def stop(self) -> None:
+        self.requests.shutdown(immediate=True)
+
+    def run(self) -> None:
+        try:
+            while True:
+                try:
+                    item = self.requests.get()
+                except ShutDown:
+                    return
+                try:
+                    response = self.link.exchange(
+                        item.request, deadline_ns=item.deadline_ns
+                    )
+                except Exception:
+                    self.events.put(Result(item, None))
+                    return
+                self.events.put(Result(item, response))
+        finally:
+            self.link.close()

@@ -114,11 +114,16 @@ class Pack:
         self.last_id: int | None = None
         self.pending: Command | None = None
         self.running: Running | None = None
+        self.dispatching: Command | None = None
+        self.asynchronous = False
+        self.retirement_confirmed = False
         self.starts: list[Command] = []
         self.peak_outstanding_ns = 0
 
     def inspect(self, now: int) -> Message:
         latest = now
+        if self.dispatching:
+            latest = max(latest, self.dispatching.expires_ns)
         if self.running:
             latest = max(latest, self.seen[self.running.id].expires_ns)
         if self.pending:
@@ -143,6 +148,8 @@ class Pack:
             discarded_id=self.pending.id if self.pending else None,
             running_id=self.running.id if self.running else None,
         )
+        if self.dispatching:
+            event["dispatching_id"] = self.dispatching.id
         self.watchdog.trip = event
         self.pending = None
         if self.running:
@@ -225,6 +232,8 @@ class Pack:
             return "draining"
         if key in self.cancelled:
             return "cancelled_before_start"
+        if self.dispatching and self.dispatching.id == key:
+            return "cancelling" if self.config.preempt_latency_ns else "dispatching"
         if self.running and self.running.id == key:
             return self._request_stop(self.running)
         if self.pending and self.pending.id == key:
@@ -270,6 +279,8 @@ class Pack:
         if error := self._check(cmd):
             return {"event": error, "id": cmd.id}
         if self.external:
+            if self.asynchronous:
+                self.dispatching = cmd
             return dict(event="dispatch", id=cmd.id)
         self.start(cmd, self.now_ns)
         return {"event": "started", "id": cmd.id}
@@ -288,10 +299,16 @@ class Pack:
         self.generation = generation
         self.cancelled.clear()
         self.pending = None
-        self.draining = self.running is not None
+        self.draining = self.running is not None or self.dispatching is not None
+        if self.dispatching:
+            return {"event": "draining"}
         if self.running is not None:
             self._request_stop(self.running)
             return {"event": "draining"}
+        if self.asynchronous and not self.retirement_confirmed:
+            self.draining = True
+            return {"event": "retiring"}
+        self.retirement_confirmed = False
         self.watchdog = Watchdog(self.config.watchdog_timeout_ns)
         return {
             "event": "retired",

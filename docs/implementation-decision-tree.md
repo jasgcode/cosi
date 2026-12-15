@@ -131,6 +131,8 @@ What if the executor freezes too? Run the [independent controller trial](decisio
 
 Is opening a socket for every exchange expensive? [Compare connection reuse](decisions/0003-realtime-first.md#measure-connection-reuse) with identical budgets first. Then inject a late report. Verify that a timeout blocks new work and retirement even if the controller finished.
 
+Can the scheduler renew supervision while a report is late? [Test the IPC worker](decisions/0003-realtime-first.md#test-the-ipc-worker) with and without a renewal. If the scheduler responds quickly but cancellation still arrives late, inspect the outstanding controller exchange. Check on-time throughput before choosing a mode.
+
 ## Choose the next task
 
 ```mermaid

@@ -113,6 +113,9 @@ impl Running {
 
 struct Pack {
     external: bool,
+    dispatching: Option<u64>,
+    async_ipc: bool,
+    retirement_confirmed: bool,
     config: Config,
     watchdog: Watchdog,
     now: u64,
@@ -144,6 +147,9 @@ impl Pack {
         }
         Some(Self {
             external: false,
+            dispatching: None,
+            async_ipc: false,
+            retirement_confirmed: false,
             config,
             watchdog: Watchdog::default(),
             now: 0,
@@ -250,6 +256,13 @@ impl Pack {
         if self.cancelled.contains(&id) {
             return "cancelled_before_start";
         }
+        if self.dispatching == Some(id) {
+            return if self.config.preempt_latency_ns == 0 {
+                "dispatching"
+            } else {
+                "cancelling"
+            };
+        }
         if let Some(running) = self.running.as_mut().filter(|r| r.id == id) {
             return running.request_stop(self.now, self.config.preempt_latency_ns);
         }
@@ -272,6 +285,7 @@ impl Pack {
         let latest = self
             .pending
             .into_iter()
+            .chain(self.dispatching)
             .chain(self.running.as_ref().map(|r| r.id))
             .map(|id| self.seen[&id].expires_ns)
             .max()
@@ -286,7 +300,10 @@ impl Pack {
 
     fn trip(&mut self, now: u64, reason: &str) -> Value {
         self.now = now;
-        let event = json!({"event":reason,"at_ns":now,"discarded_id":self.pending.take(),"running_id":self.running.as_ref().map(|r|r.id)});
+        let mut event = json!({"event":reason,"at_ns":now,"discarded_id":self.pending.take(),"running_id":self.running.as_ref().map(|r|r.id)});
+        if let Some(id) = self.dispatching {
+            event["dispatching_id"] = json!(id);
+        }
         self.watchdog.trip = Some(event.clone());
         if let Some(running) = &mut self.running {
             running.request_stop(now, self.config.preempt_latency_ns);
@@ -356,6 +373,9 @@ impl Pack {
             return json!({"event":error,"id":id});
         }
         if self.external {
+            if self.async_ipc {
+                self.dispatching = Some(id);
+            }
             return json!({"event":"dispatch","id":id});
         }
         self.start(id, self.now);
@@ -386,11 +406,19 @@ impl Pack {
         self.config.generation = generation;
         self.cancelled.clear();
         self.pending = None;
-        self.draining = self.running.is_some();
+        self.draining = true;
         if let Some(running) = &mut self.running {
             running.request_stop(self.now, self.config.preempt_latency_ns);
             return json!({"event":"draining"});
         }
+        if self.dispatching.is_some() {
+            return json!({"event":"draining"});
+        }
+        if self.async_ipc && !self.retirement_confirmed {
+            return json!({"event":"retiring"});
+        }
+        self.draining = false;
+        self.retirement_confirmed = false;
         self.watchdog = Watchdog::default();
         json!({"event":"retired","session":session,"resource":resource,"generation":generation})
     }

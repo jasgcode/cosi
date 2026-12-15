@@ -91,6 +91,7 @@ def simulation(
     session: Message,
     *,
     persistent: bool = False,
+    async_ipc: bool = False,
     exchange_us: int = 1000000,
     metrics: bool = False,
     **options: int | bool,
@@ -108,6 +109,8 @@ def simulation(
             args.extend(["--realtime", "--controller", path])
             if persistent:
                 args.append("--persistent")
+            if async_ipc:
+                args.append("--async-ipc")
             if exchange_us != 1000000:
                 args.extend(["--exchange-us", str(exchange_us)])
             if metrics:

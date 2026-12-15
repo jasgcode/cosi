@@ -21,8 +21,11 @@ def main() -> None:
     parser.add_argument("--controller")
     parser.add_argument("--persistent", action="store_true")
     parser.add_argument("--metrics", action="store_true")
+    parser.add_argument("--async-ipc", action="store_true")
     parser.add_argument("--exchange-us", type=int, default=1_000_000)
     args = parser.parse_args()
+    if args.async_ipc and not args.persistent:
+        parser.error("--async-ipc requires --persistent")
     if (
         (args.controller and not args.realtime)
         or (
@@ -72,7 +75,7 @@ def main() -> None:
                     if args.realtime:
                         from cosi.execution.realtime import Realtime
 
-                        live = Realtime(pack, link)
+                        live = Realtime(pack, link, async_ipc=args.async_ipc)
                     response = {"event": "opened"}
                 elif live is not None and isinstance(msg, dict):
                     response = live.exchange(msg)

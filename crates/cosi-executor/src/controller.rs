@@ -10,7 +10,7 @@ const LIMIT: usize = 65536;
 pub(super) struct Link {
     path: String,
     pub persistent: bool,
-    budget: Duration,
+    pub budget: Duration,
     stream: Option<UnixStream>,
     closed: bool,
     exchanges: u64,
@@ -51,11 +51,21 @@ impl Link {
         json!({"connections":self.connections,"exchanges":self.exchanges,"closed":self.closed,"samples":self.samples})
     }
 
-    pub fn exchange(&mut self, mut request: Value) -> Option<Value> {
+    pub fn sample(&self) -> Option<[u64; 4]> {
+        self.samples
+            .as_ref()?
+            .get(self.exchanges as usize - 1)
+            .copied()
+    }
+
+    pub fn exchange(&mut self, request: Value) -> Option<Value> {
+        self.exchange_since(request, Instant::now())
+    }
+
+    pub fn exchange_since(&mut self, mut request: Value, started: Instant) -> Option<Value> {
         if self.closed {
             return None;
         }
-        let started = Instant::now();
         let until = started
             + if request["op"] == "bind" {
                 Duration::from_secs(1)

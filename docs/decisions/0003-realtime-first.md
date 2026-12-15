@@ -103,6 +103,24 @@ pixi run --locked just controller --mode delay --transport both --report-ms 20 -
 
 See the [session rules](../reference/command-lifecycle.md#controller-transport) before interpreting a timeout. These experiments make no hard scheduling guarantee.
 
+## Test the IPC worker
+
+The [driver](../../src/cosi/execution/async_stress.py) runs Python and release Rust with synchronous IPC and the [optional worker](../reference/command-lifecycle.md#asynchronous-controller-worker). All four use a persistent stream and the same Python controller. The default four repeats rotate each configuration through every position per case. Each line is one JSON result.
+
+```sh
+pixi run --locked just async-ipc --mode heartbeat
+pixi run --locked just async-ipc --mode cancel
+pixi run --locked just async-ipc --mode freeze
+pixi run --locked just async-ipc --mode load
+```
+
+- **Heartbeat** delays the completion report after a 5 ms hold. Compare an idle supervisor with one renewing at 10 ms. Check `heartbeat_event`, response time and `detection_late_us` against the effective 20 ms watchdog deadline. A missing detection after an uncertain exchange is recorded as null.
+- **Cancel** delays the start acknowledgement and requests a stop at 3 ms during a 19 ms hold. Compare `cancel_response_us` at the supervisor, `cancel_arrival_us` at the controller and `hold_us`. A null arrival means the controller saw no stop.
+- **Freeze** suspends the executor after start. Check `paused_before_due`, `ended_before_probe` and the delay until the executor observes the result.
+- **Load** uses the same on-time fraction as the connection experiment. Compare this with CPU time and queue delays to measure the cost of another thread.
+
+Select fault durations with `--delays 0 50 1000` or load cases with `--rates 1000 5000 --ms 300`. Count missed setups separately. At the one-second exchange budget, check for `controller_unknown` even when the controller recorded a completion.
+
 ## Trade-off
 
 Timing variation makes failures harder to explain. Use two simulation settings to investigate them. **Standard** pauses between calls while preserving observation limits. **Privileged** allows inspection of simulator state and exploratory resets. Report these results separately from Realtime trials.

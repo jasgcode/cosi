@@ -10,12 +10,14 @@ fn main() -> io::Result<()> {
     if args.len() >= 3 && args[..2] == ["--realtime", "--controller"] {
         let mut persistent = false;
         let mut metrics = false;
+        let mut async_ipc = false;
         let mut budget = 1_000_000;
         let mut options = args[3..].iter();
         while let Some(flag) = options.next() {
             match flag.as_str() {
                 "--persistent" => persistent = true,
                 "--metrics" => metrics = true,
+                "--async-ipc" => async_ipc = true,
                 "--exchange-us" => {
                     budget = options
                         .next()
@@ -26,15 +28,19 @@ fn main() -> io::Result<()> {
                 _ => return Err(io::Error::other("Invalid controller option")),
             }
         }
+        if async_ipc && !persistent {
+            return Err(io::Error::other("--async-ipc requires --persistent"));
+        }
         live = Realtime::configured(
             args[2].clone(),
             persistent,
             Duration::from_micros(budget),
             metrics,
-        );
+        )
+        .with_async_ipc(async_ipc);
     } else if !args.is_empty() && args != ["--realtime"] {
         return Err(io::Error::other(
-            "usage: cosi-executor [--realtime [--controller PATH [--persistent] [--exchange-us N] [--metrics]]]",
+            "usage: cosi-executor [--realtime [--controller PATH [--persistent [--async-ipc]] [--exchange-us N] [--metrics]]]",
         ));
     }
     for line in io::stdin().lines() {

@@ -15,6 +15,7 @@ class Options:
     independent_timeout: bool = True
     delivery_ms: int = 0
     report_ms: int = 0
+    start_ack_ms: int = 0
     lose_cancel: bool = False
     lose_report: bool = False
 
@@ -27,6 +28,7 @@ class Controller:
         self.terminal: dict[int, Message] = {}
         self.options = options
         self.bound = False
+        self.cancel_received_ns: int | None = None
 
     def advance(self, now: int) -> None:
         running = self.pack.running
@@ -58,7 +60,11 @@ class Controller:
         self.advance(now)
         match msg["op"]:
             case "inspect":
-                return {**self.pack.inspect(now), "events": self.events.copy()}
+                return {
+                    **self.pack.inspect(now),
+                    "events": self.events.copy(),
+                    "cancel_received_ns": self.cancel_received_ns,
+                }
             case "bind":
                 if (
                     self.bound
@@ -82,6 +88,8 @@ class Controller:
                     return self.terminal[key]
                 return dict(event="controller_unknown", id=key)
             case "cancel":
+                if self.cancel_received_ns is None:
+                    self.cancel_received_ns = now
                 if self.options.lose_cancel:
                     return dict(event="lost")
                 return self.pack.handle({**msg, "now_ns": now})
@@ -146,6 +154,8 @@ async def serve(path: str, controller: Controller) -> None:
                 if op == "bind" and reply["event"] == "bound" and msg.get("persistent"):
                     owner = writer
                 schedule()
+                if op == "start" and controller.options.start_ack_ms:
+                    await asyncio.sleep(controller.options.start_ack_ms / 1000)
                 if op == "poll" and controller.options.report_ms:
                     await asyncio.sleep(controller.options.report_ms / 1000)
                 frame = json.dumps({**reply, "exchange_id": seq}).encode() + b"\n"
