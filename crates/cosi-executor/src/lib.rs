@@ -1,8 +1,10 @@
 pub mod realtime;
+mod watchdog;
 use serde::de::{MapAccess, Visitor, value::MapAccessDeserializer};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
+use watchdog::Watchdog;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -18,6 +20,8 @@ struct Config {
     execution_reserve_ns: u64,
     #[serde(default)]
     preempt_latency_ns: u64,
+    #[serde(default)]
+    watchdog_timeout_ns: u64,
 }
 
 #[derive(Serialize, Deserialize, PartialEq)]
@@ -40,6 +44,14 @@ struct Command {
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 enum Request {
     Open(Config),
+    Heartbeat {
+        now_ns: u64,
+        session: String,
+        resource: String,
+        generation: u64,
+        sequence: u64,
+        issued_ns: u64,
+    },
     Receive {
         now_ns: u64,
         #[serde(deserialize_with = "named_command")]
@@ -100,6 +112,7 @@ impl Running {
 
 struct Pack {
     config: Config,
+    watchdog: Watchdog,
     now: u64,
     draining: bool,
     seen: HashMap<u64, Command>,
@@ -129,6 +142,7 @@ impl Pack {
         }
         Some(Self {
             config,
+            watchdog: Watchdog::default(),
             now: 0,
             draining: false,
             seen: HashMap::new(),
@@ -157,6 +171,9 @@ impl Pack {
         }
         if self.draining {
             return Some("draining");
+        }
+        if self.config.watchdog_timeout_ns > 0 && self.watchdog.deadline_ns.is_none() {
+            return Some("watchdog_unarmed");
         }
         let limits = &self.config.limits_rad;
         if c.space != self.config.space
@@ -256,7 +273,43 @@ impl Pack {
             .map(|id| self.seen[&id].expires_ns)
             .max()
             .unwrap_or(now);
-        json!({"starts":starts,"peak_outstanding_ns":self.peak_outstanding_ns,"outstanding_ns":latest.saturating_sub(now)})
+        let mut log = json!({"starts":starts,"peak_outstanding_ns":self.peak_outstanding_ns,"outstanding_ns":latest.saturating_sub(now)});
+        if self.config.watchdog_timeout_ns > 0 {
+            log["watchdog"] =
+                json!({"deadline_ns":self.watchdog.deadline_ns,"trip":self.watchdog.trip});
+        }
+        log
+    }
+
+    fn trip(&mut self, now: u64, reason: &str) -> Value {
+        self.now = now;
+        let event = json!({"event":reason,"at_ns":now,"discarded_id":self.pending.take(),"running_id":self.running.as_ref().map(|r|r.id)});
+        self.watchdog.trip = Some(event.clone());
+        if let Some(running) = &mut self.running {
+            running.request_stop(now, self.config.preempt_latency_ns);
+        }
+        event
+    }
+
+    fn heartbeat(
+        &mut self,
+        session: &str,
+        resource: &str,
+        generation: u64,
+        sequence: u64,
+        issued: u64,
+    ) -> &'static str {
+        if let Some(error) = self.routing_error(session, resource) {
+            return error;
+        }
+        if generation != self.config.generation {
+            return "stale_generation";
+        }
+        if self.draining {
+            return "draining";
+        }
+        self.watchdog
+            .renew(self.config.watchdog_timeout_ns, self.now, sequence, issued)
     }
 
     fn advance(&mut self) -> Value {
@@ -325,6 +378,7 @@ impl Pack {
             running.request_stop(self.now, self.config.preempt_latency_ns);
             return json!({"event":"draining"});
         }
+        self.watchdog = Watchdog::default();
         json!({"event":"retired","session":session,"resource":resource,"generation":generation})
     }
 
@@ -333,6 +387,7 @@ impl Pack {
             Request::Open(_) => return invalid(),
             Request::Inspect {} => return self.inspect(self.now),
             Request::Receive { now_ns, .. }
+            | Request::Heartbeat { now_ns, .. }
             | Request::Cancel { now_ns, .. }
             | Request::Advance { now_ns }
             | Request::Retire { now_ns, .. } => *now_ns,
@@ -341,7 +396,21 @@ impl Pack {
             return json!({"event":"clock_regression","at_ns":t});
         }
         self.now = t;
+        if self.watchdog.due().is_some_and(|d| t >= d) {
+            return self.trip(t, "watchdog_expired");
+        }
+        if self.watchdog.trip.is_some() && !matches!(request, Request::Advance { .. }) {
+            return json!({"event":"watchdog_expired","at_ns":t});
+        }
         let mut result = match request {
+            Request::Heartbeat {
+                session,
+                resource,
+                generation,
+                sequence,
+                issued_ns,
+                ..
+            } => json!({"event":self.heartbeat(&session,&resource,generation,sequence,issued_ns)}),
             Request::Receive { command, .. } => {
                 let id = command.id;
                 json!({"event":self.receive(command),"id":id})

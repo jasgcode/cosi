@@ -47,6 +47,26 @@ Compare the last two runs to test [active preemption](../reference/command-lifec
 
 Schedule arrivals independently of completion. Compare timestamps only on a common clock or with a known error bound. The [handoff model](../../spec/Handoff.tla) checks event ordering and establishes no physical time bound.
 
+## Test supervisor loss
+
+The [watchdog driver](../../src/cosi/execution/watchdog_stress.py) uses separate processes and a shared monotonic clock. The experiment defaults to a 6 ms watchdog, 2 ms healthy cadence and 1 ms simulated stop. Production settings remain open.
+
+```sh
+pixi run --locked just watchdog --mode healthy --timeout-ms 0
+pixi run --locked just watchdog --mode healthy --timeout-ms 6 --interval-us 2000
+pixi run --locked just watchdog --mode healthy --collect
+pixi run --locked just watchdog --mode healthy --work-us 5000
+pixi run --locked just watchdog --mode stall
+pixi run --locked just watchdog --mode stall --preempt-us 0
+pixi run --locked just watchdog --mode disconnect
+```
+
+- Healthy trials schedule 50 one-command cycles with a 100 µs hold. The same supervisor loop renews before each submission. Compare starts, heartbeats, failures, expiration and supervisor CPU time. The snapshot can precede the final start. Use `--collect` for garbage collection or `--work-us` for synthetic busy periods twice per run.
+- Stall trials issue one heartbeat, submit 19 ms and 4 ms holds, then pause for 1–500 ms. The cap is 20 ms, horizon 100 ms and reserve 1 ms. `setup_us` includes both command exchanges. `pause_us` spans issuance to the renewal attempt. `renewal_us` includes its delivery. A successful renewal ends the trial. Otherwise check that no start crossed the deadline and measure detection lateness and the final observed end from heartbeat issuance.
+- Disconnect trials close the input pipe after those two submissions. Check the recorded reason, discarded ID and terminal outcome. Closing input with a reader still attached exercises EOF handling. A full process crash can also lose the report.
+
+Repeat with `--cpus SUPERVISOR EXECUTOR` and add competing work on each CPU separately. Count setup failures separately. These are workload observations on a shared host. No threshold gates CI.
+
 ## Trade-off
 
 Timing variation makes failures harder to explain. Use two simulation settings to investigate them. **Standard** pauses between calls while preserving observation limits. **Privileged** allows inspection of simulator state and exploratory resets. Report these results separately from Realtime trials.

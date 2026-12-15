@@ -2,6 +2,7 @@ from dataclasses import asdict, dataclass, field
 from math import isfinite
 from typing import Any
 
+from cosi.execution.watchdog import Watchdog
 from cosi.kernel.authorization import ExecutionLimits, uint
 
 type Message = dict[str, Any]
@@ -22,6 +23,7 @@ class Config:
     max_authorization_horizon_ns: int
     execution_reserve_ns: int = 0
     preempt_latency_ns: int = 0
+    watchdog_timeout_ns: int = 0
     limits: ExecutionLimits = field(init=False)
 
     def __post_init__(self) -> None:
@@ -38,7 +40,14 @@ class Config:
                 self.execution_reserve_ns,
             ),
         )
-        if not uint(self.generation) or not uint(self.preempt_latency_ns):
+        if not all(
+            uint(n)
+            for n in (
+                self.generation,
+                self.preempt_latency_ns,
+                self.watchdog_timeout_ns,
+            )
+        ):
             raise ValueError
         if not self.limits_rad or not isinstance(self.limits_rad, list):
             raise ValueError
@@ -95,6 +104,7 @@ class Running:
 class Pack:
     def __init__(self, config: Config):
         self.config = config
+        self.watchdog = Watchdog(config.watchdog_timeout_ns)
         self.generation = config.generation
         self.draining = False
         self.now_ns = 0
@@ -112,11 +122,40 @@ class Pack:
             latest = max(latest, self.seen[self.running.id].expires_ns)
         if self.pending:
             latest = max(latest, self.pending.expires_ns)
-        return dict(
+        log: Message = dict(
             starts=[asdict(c) for c in self.starts],
             outstanding_ns=latest - now,
             peak_outstanding_ns=self.peak_outstanding_ns,
         )
+
+        if self.watchdog.timeout_ns:
+            log["watchdog"] = dict(
+                deadline_ns=self.watchdog.deadline_ns, trip=self.watchdog.trip
+            )
+        return log
+
+    def trip(self, now: int, reason: str) -> Message:
+        self.now_ns = now
+        event = dict(
+            event=reason,
+            at_ns=now,
+            discarded_id=self.pending.id if self.pending else None,
+            running_id=self.running.id if self.running else None,
+        )
+        self.watchdog.trip = event
+        self.pending = None
+        if self.running:
+            self._request_stop(self.running)
+        return event
+
+    def _heartbeat(self, msg: Message) -> str:
+        if error := self._routing_error(msg["session"], msg["resource"]):
+            return error
+        if msg["generation"] != self.generation:
+            return "stale_generation"
+        if self.draining:
+            return "draining"
+        return self.watchdog.renew(self.now_ns, msg["sequence"], msg["issued_ns"])
 
     def _routing_error(self, session: str, resource: str) -> str | None:
         if session != self.config.session:
@@ -130,6 +169,8 @@ class Pack:
             return "stale_generation"
         if self.draining:
             return "draining"
+        if self.watchdog.timeout_ns and self.watchdog.deadline_ns is None:
+            return "watchdog_unarmed"
         limits = self.config.limits_rad
         if (
             cmd.space != self.config.space
@@ -243,6 +284,7 @@ class Pack:
         if self.running is not None:
             self._request_stop(self.running)
             return {"event": "draining"}
+        self.watchdog = Watchdog(self.config.watchdog_timeout_ns)
         return {
             "event": "retired",
             "session": session,
@@ -273,6 +315,16 @@ class Pack:
                 "id": key,
             } if len(msg) == 6 and uint(g) and uint(key):
                 pass
+            case {
+                "op": "heartbeat",
+                "session": str(),
+                "resource": str(),
+                "generation": g,
+                "sequence": seq,
+                "issued_ns": issued,
+                "now_ns": t,
+            } if len(msg) == 7 and uint(g) and uint(seq) and uint(issued):
+                pass
             case {"op": "advance", "now_ns": t} if len(msg) == 2:
                 pass
             case _:
@@ -282,7 +334,14 @@ class Pack:
         if t < self.now_ns:
             return {"event": "clock_regression", "at_ns": t}
         self.now_ns = t
-        if msg["op"] == "receive":
+        deadline = self.watchdog.due()
+        if deadline is not None and t >= deadline:
+            return self.trip(t, "watchdog_expired")
+        if self.watchdog.trip is not None and msg["op"] != "advance":
+            return dict(event="watchdog_expired", at_ns=t)
+        if msg["op"] == "heartbeat":
+            report = {"event": self._heartbeat(msg)}
+        elif msg["op"] == "receive":
             report = {"event": self._receive(cmd), "id": cmd.id}
         elif msg["op"] == "cancel":
             report = {

@@ -12,11 +12,13 @@ def open_session(
     limits: ExecutionLimits,
     *,
     preempt_latency_ns: int = 0,
+    watchdog_timeout_ns: int = 0,
 ) -> dict[str, Any]:
     if limits.max_hold_ns > space.max_hold_ns:
         raise ValueError("Hold cap exceeds action space")
     return dict(
         op="open",
+        watchdog_timeout_ns=watchdog_timeout_ns,
         preempt_latency_ns=preempt_latency_ns,
         session=session,
         resource=space.resource,
@@ -26,6 +28,19 @@ def open_session(
         max_hold_ns=limits.max_hold_ns,
         execution_reserve_ns=limits.execution_reserve_ns,
         max_authorization_horizon_ns=limits.max_authorization_horizon_ns,
+    )
+
+
+def heartbeat(
+    session: str, resource: str, generation: int, sequence: int, issued_ns: int
+) -> dict[str, Any]:
+    return dict(
+        op="heartbeat",
+        session=session,
+        resource=resource,
+        generation=generation,
+        sequence=sequence,
+        issued_ns=issued_ns,
     )
 
 

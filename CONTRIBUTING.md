@@ -53,7 +53,7 @@ The action property varies joint order, positions and hold duration. Check the v
 
 ### TLX
 
-The [model check](README.md#check-the-handoff) explores possible event orders. The controls require particular counterexamples so a model that silently drops a critical case fails the suite. The [configuration tests](tests/test_model_configs.py) require all four handoff invariants and check that the broken case changes only generation enforcement.
+The [model check](README.md#check-the-handoff) explores possible event orders. The controls require particular counterexamples so a model that silently drops a critical case fails the suite. The [configuration tests](tests/test_model_configs.py) require all five handoff invariants and check that the broken case changes only generation enforcement.
 
 If a control fails, inspect the named property and trace first. Keep the model and controls independent of the Python runtime.
 
@@ -106,7 +106,7 @@ Apply the `no-comments` skill to changed code before handoff. If unavailable, ap
 
 ## Maintain the toolchain
 
-Keep shared commands in the [justfile](justfile). For dependency changes, edit [pixi.toml](pixi.toml), run `pixi install` and review the [lockfile](pixi.lock) diff. For a native TLX upgrade, update the archive version and checksum in the [README](README.md#check-the-handoff) and [CI workflow](.github/workflows/check.yml) together with the executable digest in the justfile. Keep verification Java-free and rerun all five controls.
+Keep shared commands in the [justfile](justfile). For dependency changes, edit [pixi.toml](pixi.toml), run `pixi install` and review the [lockfile](pixi.lock) diff. For a native TLX upgrade, update the archive version and checksum in the [README](README.md#check-the-handoff) and [CI workflow](.github/workflows/check.yml) together with the executable digest in the justfile. Keep verification Java-free and rerun all six controls.
 
 Update existing Markdown in place when behavior or tooling changes. Use relative links. Keep generated environments and model search output out of Git.
 

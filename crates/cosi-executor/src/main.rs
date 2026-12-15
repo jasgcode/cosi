@@ -19,5 +19,8 @@ fn main() -> io::Result<()> {
         writeln!(output, "{response}")?;
         output.flush()?;
     }
+    if let Some(report) = live.close() {
+        writeln!(output, "{report}")?;
+    }
     Ok(())
 }

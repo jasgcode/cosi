@@ -125,6 +125,8 @@ Check the [limits](reference/command-lifecycle.md#bounded-execution) before acce
 
 Can the pack interrupt a running hold? By default it drains. For a mock with [active preemption](reference/command-lifecycle.md#active-preemption), test the race between the stop and normal completion. In both cases the next owner still needs a matching retirement confirmation.
 
+What if the supervisor cannot send a stop? Test the [local watchdog](reference/command-lifecycle.md#local-watchdog) with a frozen loop and with a closed pipe. Verify that expiry blocks queued starts and fresh retirement confirmations, even if the supervisor resumes.
+
 ## Choose the next task
 
 ```mermaid
@@ -153,7 +155,7 @@ Both executors process queued work while the supervisor stalls. Next, record the
 | [Resource identity](#resource-identity) | Verified in Python. Joint and Cartesian control share arm ownership. Camera reads stay independent. |
 | [One bounded action](#one-bounded-action) | Verified in Python. Both input formats agree on the joint targets, units, duration and access decision. Each retains its original evidence. |
 | [Execution protocol](#execution-protocol) | Fifteen scripted cases run against Python and Rust. After retirement, delayed 42 and duplicated 43 produce one start of 43. |
-| [Realtime mock](decisions/0003-realtime-first.md#first-integration-check) | Both mocks reject expired work and complete valid work during supervisor silence. Both check the issued horizon and report observed overruns. |
+| [Realtime mock](decisions/0003-realtime-first.md#first-integration-check) | Both mocks reject expired work and complete valid work during supervisor silence. Both check the issued horizon, report observed overruns and support an optional watchdog. |
 | Journal and replay | Replace the test record with durable decisions before dispatch. Replay the decisions offline. Preserve unknown execution outcomes without contacting a device. |
 | Combined trial | Run A, B and observer C together. Delay 42, then repeat with a lost retirement report. Measure queue delay, observation age at application, deadline misses and time to the last old effect. |
 

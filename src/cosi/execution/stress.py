@@ -2,7 +2,7 @@ import argparse
 import json
 import os
 from collections import Counter
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from dataclasses import replace
 from itertools import product
@@ -51,6 +51,8 @@ def worker(
     tight_timers: bool = False,
     *,
     preempt_latency_ns: int = 0,
+    watchdog_timeout_ns: int = 0,
+    on_close: Callable[[Message], None] | None = None,
 ) -> Generator[Exchange]:
     original = os.sched_getaffinity(0)
     slack = Path("/proc/self/timerslack_ns")
@@ -60,12 +62,17 @@ def worker(
             os.sched_setaffinity(0, {cpus[1]})
         if default is not None:
             slack.write_text("1")
-        with executor(binary, realtime=True) as send:
+        with executor(binary, realtime=True, on_close=on_close) as send:
             if default is not None:
                 slack.write_text(default)
             os.sched_setaffinity(0, {cpus[0]} if cpus else original)
             session = open_session(
-                "load", 7, SPACE, limits, preempt_latency_ns=preempt_latency_ns
+                "load",
+                7,
+                SPACE,
+                limits,
+                preempt_latency_ns=preempt_latency_ns,
+                watchdog_timeout_ns=watchdog_timeout_ns,
             )
             if send(session) != {"event": "opened"}:
                 raise RuntimeError("Executor did not open")

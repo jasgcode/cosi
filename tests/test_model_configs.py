@@ -21,6 +21,7 @@ def read_config(name: str) -> list[str]:
         "GrantNeedsConfirmation",
         "EligibilityMatchesReport",
         "StartNeedsGrant",
+        "ExpiryBlocksExecution",
     ],
 )
 def test_handoff_checks_required_invariant(name: str) -> None:

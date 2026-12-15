@@ -32,18 +32,19 @@ With a 5 ms cap, an 8 ms window and a 1 ms reserve, a 4 ms hold can start up to 
 
 ## Scripted execution protocol
 
-Use `pixi run --locked python -m cosi.execution` or `cargo run --locked --quiet -p cosi-executor`. Both read one JSON object per line and return one reply per line. The [client](../../src/cosi/execution/client.py) runs either child over trusted local pipes. The [encoders](../../src/cosi/execution/protocol.py) build the messages. This is an internal test protocol.
+Use `pixi run --locked python -m cosi.execution` or `cargo run --locked --quiet -p cosi-executor`. Both read one JSON object per line and return one reply per line. A live watchdog session also emits a final summary on input closure if the output pipe remains open. The [client](../../src/cosi/execution/client.py) runs either child over trusted local pipes. The [encoders](../../src/cosi/execution/protocol.py) build the messages. This is an internal test protocol.
 
 | Operation | Effect |
 | --- | --- |
 | `open` | Bind one session, resource, generation, space ID, ordered joint limits in radians, hold cap, authorization horizon, reserve and optional mock stop latency for the process lifetime. |
+| `heartbeat` | Renew supervision for this session, resource and generation. |
 | `receive` | Validate the command. Reserve one pending slot. A running hold can coexist with one pending target. |
 | `advance` | Expire queued work, finish a due hold or consider one pending start. Return at most one transition per call. Repeat the timestamp for a second transition. |
 | `cancel` | Withdraw one command in the current generation. For a running hold, request a stop if enabled. |
 | `retire` | Install the next generation and discard queued work. A running hold blocks new work. After observing the hold end, repeat retirement for that generation to obtain confirmation. |
 | `inspect` | Return full commands in start order to the test observer. The supervisor cannot infer these starts from delivery alone. |
 
-Supply a nondecreasing `now_ns` on receive, advance, cancel and retire. IDs, generations and nanoseconds are unsigned 64-bit integers. Start at or after `not_before_ns` only if the entire hold fits by `expires_ns`. With a 20 ms hold and expiry at 100 ms, 80 ms is valid, 81 ms leaves too little time and 100 ms is expired.
+Supply a nondecreasing `now_ns` on heartbeat, receive, advance, cancel and retire. IDs, generations and nanoseconds are unsigned 64-bit integers. Start at or after `not_before_ns` only if the entire hold fits by `expires_ns`. With a 20 ms hold and expiry at 100 ms, 80 ms is valid, 81 ms leaves too little time and 100 ms is expired.
 
 Use increasing IDs across owners in a session and resource. Once received, an identical delivery returns `duplicate`. Changed content for that ID returns `conflict`. Neither queues work. A lost start report leaves the supervisor’s evidence unknown until an execution report arrives. Start history and deduplication live in memory for one short trial. Restart, authenticated transport and durable decisions remain open.
 
@@ -73,9 +74,24 @@ The scheduler wakes for the earliest of a stop, normal finish and pending expiry
 
 Retirement also requests a stop when enabled. It immediately discards queued work and blocks both generations while draining. Even after `preempted`, the supervisor needs a matching `retired` reply before granting control. The [handoff model](../../spec/Handoff.tla) represents the end of 42 without modeling how it ended. These mocks simulate a delay and provide no physical stopping guarantee.
 
+## Local watchdog
+
+Pass a positive `watchdog_timeout_ns` to `open_session` to require evidence of supervisor progress. Zero or omission preserves existing behavior. Until the first valid heartbeat, new commands receive `watchdog_unarmed`. Only a trusted supervisor that has made progress should send a heartbeat. A separate timer thread could keep renewing while the decision loop hangs.
+
+Use `heartbeat(session, resource, generation, sequence, issued_ns)` from the [protocol module](../../src/cosi/execution/protocol.py). Supply `now_ns` only in scripted mode. Both processes use one monotonic clock. Sequence and issuance must both increase. A delayed message spends part of its own window in transit.
+
+- The deadline is `issued_ns + watchdog_timeout_ns`. A future issue time or arithmetic overflow gives `invalid_heartbeat`. Old, repeated and already expired heartbeats give `stale_heartbeat`.
+- At or beyond the current deadline, expiry wins over every renewal, release and retirement request. Scripted time advances on timed operations. Realtime wakes even when idle. The first observation records `watchdog_expired`, the actual time and the running and discarded IDs. Inspect `watchdog.deadline_ns` and `watchdog.trip` to separate the deadline from detection.
+- Expiry discards the pending slot, blocks subsequent work and requests a stop if supported. Otherwise the current hold drains. The pack still reports the observed end. Neither a timeout nor a heartbeat changes ownership or extends a command's expiry.
+- During retirement the existing deadline remains in force and renewal is blocked. Clean retirement disarms the timer. The new generation needs its own heartbeat. If expiry wins, even a late retirement retry cannot produce a confirmation. Recovery requires a fresh session and separately established authority. Restart reconciliation remains open.
+
+In live mode, closing the input pipe triggers immediate `disconnected` handling unless the deadline has already passed. An enabled executor observes any active hold end before exiting. Its final `closed` summary includes the trip and, when applicable, the terminal event. Lost output leaves the observer without that evidence.
+
+See the [16 scripted cases](../../tests/fixtures/watchdog.json) and [live trials](../decisions/0003-realtime-first.md#test-supervisor-loss). The [model](../../spec/Handoff.tla) checks ordering after expiry. It abstracts away heartbeats and clocks. A watchdog on the execution thread cannot monitor a frozen executor or guarantee a physical stop.
+
 ## Realtime execution
 
-Pass `--realtime` to either executor or use `executor(binary, realtime=True)` in the client. Open the same session. Use the host monotonic clock for command windows. Omit `now_ns` from receive, cancel and retire. The worker rejects clock injection and external advance requests.
+Pass `--realtime` to either executor or use `executor(binary, realtime=True)` in the client. Open the same session. Use the host monotonic clock for command windows. Omit `now_ns` from heartbeat, receive, cancel and retire. The worker rejects clock injection and external advance requests.
 
 A receive can include a test-only `delay_ns` to hold the pending slot after receipt. A duplicate cannot change this release time. Expiry wakes the scheduler even when the pending command is delayed or another hold is running. When the scheduler wakes it checks the actual clock before starting. Without preemption, a running hold finishes at the first observed wake at or after its nominal end. Its completion can therefore be late even if its start was eligible.
 

@@ -11,6 +11,7 @@ Run `pixi run --locked just model`, then `pixi run --locked just controls`. Each
 - `NoLostReport` fails when a retirement report goes missing.
 - `NoStartInRevocationGap` fails when 42 can start after revocation but before invalidation. The trace ends just before the possible start.
 - `NoGrantAfterStaleRefusal` fails when B is refused after a report for 7 and granted control after confirmation for 8.
+- `NoExpiryDuringTransfer` fails when the watchdog expires with 42 running after invalidation. `ExpiryBlocksExecution` forbids subsequent starts and new confirmations.
 
 Keep `report` specific to the current transfer. `EligibilityMatchesReport` checks that receiving a stale report leaves eligibility unchanged, even after a valid confirmation.
 

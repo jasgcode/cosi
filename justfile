@@ -32,6 +32,10 @@ stress *args:
     cargo build --locked --quiet --release -p cosi-executor
     python -m cosi.execution.stress "$@"
 
+watchdog *args:
+    cargo build --locked --quiet --release -p cosi-executor
+    python -m cosi.execution.watchdog_stress "$@"
+
 test *args:
     python -m pytest -q "$@"
 
@@ -60,3 +64,4 @@ controls: verify-tlx
     expect_violation NoLostReport -config spec/Handoff.cfg -inv NoLostReport
     expect_violation NoStartInRevocationGap -config spec/Handoff.cfg -inv NoStartInRevocationGap
     expect_violation NoGrantAfterStaleRefusal -config spec/Handoff.cfg -inv NoGrantAfterStaleRefusal
+    expect_violation NoExpiryDuringTransfer -config spec/Handoff.cfg -inv NoExpiryDuringTransfer

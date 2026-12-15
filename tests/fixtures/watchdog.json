@@ -1,0 +1,143 @@
+[
+  {
+    "id":"disabled_preserves_execution", "timeout":0,
+    "steps":[
+      [0,"receive",{},"received"],
+      [7,"advance",{},"started"],
+      [26,"advance",{},"completed"]
+    ], "starts":[42]
+  },
+  {
+    "id":"unarmed_blocks_work",
+    "steps":[[0,"receive",{},"watchdog_unarmed"],[8,"advance",{},"idle"]],
+    "starts":[]
+  },
+  {
+    "id":"initial_heartbeat_enables_work",
+    "steps":[
+      [0,"heartbeat",{},"heartbeat"],
+      [1,"receive",{"hold_ns":2},"received"],
+      [1,"advance",{},"started"],
+      [3,"advance",{},"completed"]
+    ], "starts":[42], "deadline":6
+  },
+  {
+    "id":"healthy_renewals_preserve_hold",
+    "steps":[
+      [0,"heartbeat",{},"heartbeat"],
+      [0,"receive",{"hold_ns":12},"received"],
+      [0,"advance",{},"started"],
+      [4,"heartbeat",{"sequence":2},"heartbeat"],
+      [8,"heartbeat",{"sequence":3},"heartbeat"],
+      [12,"advance",{},"completed"]
+    ], "starts":[42], "deadline":14
+  },
+  {
+    "id":"duplicate_cannot_renew",
+    "steps":[[0,"heartbeat",{},"heartbeat"],[5,"heartbeat",{},"stale_heartbeat"],[6,"advance",{},"watchdog_expired"]],
+    "starts":[], "deadline":6, "trip":6
+  },
+  {
+    "id":"out_of_order_cannot_renew",
+    "steps":[
+      [1,"heartbeat",{"sequence":4},"heartbeat"],
+      [4,"heartbeat",{"sequence":3},"stale_heartbeat"],
+      [5,"heartbeat",{"sequence":5,"issued_ns":0},"stale_heartbeat"],
+      [7,"advance",{},"watchdog_expired"]
+    ], "starts":[], "deadline":7, "trip":7
+  },
+  {
+    "id":"wrong_scope_cannot_renew",
+    "steps":[
+      [0,"heartbeat",{},"heartbeat"],
+      [2,"heartbeat",{"sequence":2,"session":"other"},"wrong_session"],
+      [3,"heartbeat",{"sequence":2,"resource":"leg"},"wrong_resource"],
+      [4,"heartbeat",{"sequence":2,"generation":8},"stale_generation"],
+      [6,"advance",{},"watchdog_expired"]
+    ], "starts":[], "deadline":6, "trip":6
+  },
+  {
+    "id":"delay_consumes_freshness",
+    "steps":[
+      [6,"heartbeat",{"issued_ns":0},"stale_heartbeat"],
+      [6,"heartbeat",{"issued_ns":7},"invalid_heartbeat"],
+      [7,"heartbeat",{"issued_ns":3},"heartbeat"],
+      [9,"advance",{},"watchdog_expired"]
+    ], "starts":[], "deadline":9, "trip":9
+  },
+  {
+    "id":"expiry_wins_renewal_tie",
+    "steps":[[0,"heartbeat",{},"heartbeat"],[6,"heartbeat",{"sequence":2},"watchdog_expired"],[6,"advance",{},"idle"]],
+    "starts":[], "deadline":6, "trip":6
+  },
+  {
+    "id":"idle_timeout_blocks_new_work",
+    "steps":[[0,"heartbeat",{},"heartbeat"],[8,"advance",{},"watchdog_expired"],[9,"receive",{},"watchdog_expired"]],
+    "starts":[], "deadline":6, "trip":8
+  },
+  {
+    "id":"discard_pending",
+    "steps":[
+      [0,"heartbeat",{},"heartbeat"],
+      [4,"receive",{"not_before_ns":10},"received"],
+      [6,"advance",{},"watchdog_expired"],
+      [10,"advance",{},"idle"]
+    ], "starts":[], "deadline":6, "trip":6, "discarded":42
+  },
+  {
+    "id":"preempt_hold_and_discard_successor",
+    "steps":[
+      [0,"heartbeat",{},"heartbeat"],
+      [0,"receive",{},"received"],
+      [0,"advance",{},"started"],
+      [3,"receive",{"id":43},"received"],
+      [7,"advance",{},"watchdog_expired"],
+      [7,"advance",{},"idle"],
+      [8,"advance",{},"preempted"],
+      [9,"advance",{},"idle"]
+    ], "starts":[42], "deadline":6, "trip":7, "running":42, "discarded":43
+  },
+  {
+    "id":"drain_non_interruptible_hold", "latency":0,
+    "steps":[
+      [0,"heartbeat",{},"heartbeat"],
+      [0,"receive",{},"received"],
+      [0,"advance",{},"started"],
+      [6,"advance",{},"watchdog_expired"],
+      [7,"advance",{},"idle"],
+      [19,"advance",{},"completed"]
+    ], "starts":[42], "deadline":6, "trip":6, "running":42
+  },
+  {
+    "id":"expiry_wins_release_tie",
+    "steps":[
+      [0,"heartbeat",{},"heartbeat"],
+      [1,"receive",{"not_before_ns":6},"received"],
+      [6,"advance",{},"watchdog_expired"],
+      [6,"advance",{},"idle"]
+    ], "starts":[], "deadline":6, "trip":6, "discarded":42
+  },
+  {
+    "id":"late_heartbeat_cannot_restart",
+    "steps":[
+      [0,"heartbeat",{},"heartbeat"],
+      [6,"advance",{},"watchdog_expired"],
+      [7,"heartbeat",{"sequence":2},"watchdog_expired"],
+      [8,"receive",{},"watchdog_expired"]
+    ], "starts":[], "deadline":6, "trip":6
+  },
+  {
+    "id":"expiry_during_handoff_cannot_confirm_retirement",
+    "steps":[
+      [0,"heartbeat",{},"heartbeat"],
+      [0,"receive",{},"received"],
+      [0,"advance",{},"started"],
+      [5,"retire",{},"draining"],
+      [6,"retire",{},"watchdog_expired"],
+      [6,"advance",{},"preempted"],
+      [7,"retire",{},"watchdog_expired"],
+      [8,"heartbeat",{"generation":8},"watchdog_expired"],
+      [8,"receive",{"id":43,"generation":8},"watchdog_expired"]
+    ], "starts":[42], "deadline":6, "trip":6, "running":42
+  }
+]

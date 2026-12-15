@@ -13,7 +13,10 @@ type Exchange = Callable[[Message], Message]
 
 @contextmanager
 def executor(
-    binary: Path | None = None, *, realtime: bool = False
+    binary: Path | None = None,
+    *,
+    realtime: bool = False,
+    on_close: Callable[[Message], None] | None = None,
 ) -> Generator[Exchange]:
     args = [str(binary)] if binary else [sys.executable, "-m", "cosi.execution"]
     if realtime:
@@ -46,3 +49,5 @@ def executor(
                 raise
         if status:
             raise subprocess.CalledProcessError(status, args)
+        if on_close is not None:
+            on_close(json.loads(reader.readline()))
