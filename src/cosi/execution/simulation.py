@@ -87,7 +87,13 @@ def child(args: list[str]) -> Generator[Process]:
 
 @contextmanager
 def simulation(
-    binary: Path | None, session: Message, **options: int | bool
+    binary: Path | None,
+    session: Message,
+    *,
+    persistent: bool = False,
+    exchange_us: int = 1000000,
+    metrics: bool = False,
+    **options: int | bool,
 ) -> Generator[Simulation]:
     with TemporaryDirectory() as folder:
         path = str(Path(folder) / "pack.sock")
@@ -99,7 +105,14 @@ def simulation(
             }:
                 raise RuntimeError("Controller initialization failed")
             args = [str(binary)] if binary else [sys.executable, "-m", "cosi.execution"]
-            with child([*args, "--realtime", "--controller", path]) as worker:
+            args.extend(["--realtime", "--controller", path])
+            if persistent:
+                args.append("--persistent")
+            if exchange_us != 1000000:
+                args.extend(["--exchange-us", str(exchange_us)])
+            if metrics:
+                args.append("--metrics")
+            with child(args) as worker:
                 opened = exchange(worker, session)
                 rig = Simulation(controller, worker, Link(path), opened)
                 yield rig

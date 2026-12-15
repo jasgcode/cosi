@@ -108,6 +108,14 @@ The [simulation harness](../../src/cosi/execution/simulation.py) starts a Python
 
 The [live fixtures](../../tests/realtime/test_controller.py) exercise executor suspension, process death, lost and delayed messages, generation fencing and late controller wakes. The [contract tests](../../tests/contracts/test_controller.py) vary transit time and wake lateness without sleeping. All participants trust one host clock. The test socket, histories and fault injection are local and ephemeral. The controller shares the host and cannot enforce a physical deadline or protect against its own suspension.
 
+### Controller transport
+
+By default the executor opens a Unix stream for each exchange. Add `--persistent` after `--realtime --controller PATH` to keep the bound stream for the session, including generation changes. One request can be outstanding. Both paths use newline-delimited JSON with a 65,536-byte limit including the newline. Each reply must echo the executor's increasing `exchange_id`. This distinguishes successive polls for the same command. The separate test observer can request larger history snapshots.
+
+Binding has a one-second budget. Each subsequent exchange has one monotonic deadline from encoding through reply decoding. `--exchange-us N` sets it to 1–1,000,000 µs, default 1,000,000. Receiving part of a frame never extends the deadline. Waiting can delay the executor's watchdog, cancellation and inspection. The controller still runs its own timer.
+
+A timeout, broken stream, mismatched reply or impossible terminal time closes the link and leaves the session uncertain. An accepted command may still run. Neither executor reconnects or replays the command. A fresh socket cannot clear the uncertainty. See the [transport fixtures](../../tests/realtime/test_transport.py) and [measurement procedure](../decisions/0003-realtime-first.md#measure-connection-reuse).
+
 ## Proposed runtime rules
 
 | Stage | Observable outcome |

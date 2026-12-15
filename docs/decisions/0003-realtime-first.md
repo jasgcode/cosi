@@ -85,6 +85,24 @@ pixi run --locked just controller --mode load --repeats 4
 
 The controller uses Linux `timerfd` with an absolute monotonic deadline. Timer precision, scheduler latency and IPC overhead are separate measurements. These trials establish no hardware guarantees.
 
+## Measure connection reuse
+
+Run both executors against the same Python controller. Keep the exchange budget fixed while changing transports. Then change only the budget with a delayed report.
+
+```sh
+pixi run --locked just controller --mode load --transport both --metrics --rates 125 500 1000 2500 5000 7500 10000 15000 20000 --repeats 4
+pixi run --locked just controller --mode soak --transport both --cycles 30000 --repeats 1
+pixi run --locked just controller --mode delay --transport both --report-ms 20 --repeats 10
+pixi run --locked just controller --mode delay --transport both --report-ms 20 --repeats 10 --exchange-us 2000
+```
+
+- **Load** reverses the engine and transport order on alternate runs. Compute `(outcomes.completed - late_completions) / attempts` across trials at each rate. Compare `queue_us` from receipt to start and `evidence_delay_us` from finish to observation. CPU times for external runs include final inspection. Child CPU times have clock-tick resolution.
+- **Metrics** collect the first 16,384 successful exchanges per session. Check `sample_count` against `exchanges`. The round-trip percentiles exclude bind and include encoding, optional connection setup, scheduling, controller work and decoding. Sampling itself costs time.
+- **Soak** repeats retirement with increasing generations after 1,000 warmups. Compare resident memory and descriptor counts in executor then controller order. This isolates connection churn from growth in command history.
+- **Delay** holds for 1 ms and delays the poll response. Compare the independent result with the executor's decision and time since the actual end. A shorter budget can expose uncertainty sooner even when the command finishes on time. Treat any setup miss separately.
+
+See the [session rules](../reference/command-lifecycle.md#controller-transport) before interpreting a timeout. These experiments make no hard scheduling guarantee.
+
 ## Trade-off
 
 Timing variation makes failures harder to explain. Use two simulation settings to investigate them. **Standard** pauses between calls while preserving observation limits. **Privileged** allows inspection of simulator state and exploratory resets. Report these results separately from Realtime trials.

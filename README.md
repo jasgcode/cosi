@@ -33,6 +33,7 @@ The full check runs Ruff, ty, Tach, Rust checks, pytest with the Hypothesis CI p
 | `pixi run --locked just verify-tlx` | Check the installed executable against the digest in the [justfile](justfile). |
 | `pixi run --locked just model` | Check only the normal invariants. |
 | `pixi run --locked just controller --mode freeze` | Suspend each executor while a separate controller enforces the command lifetime. |
+| `pixi run --locked just controller --mode load --transport both --metrics` | [Compare inline execution, fresh sockets and session reuse](docs/decisions/0003-realtime-first.md#measure-connection-reuse). |
 | `pixi run --locked just watchdog --mode stall` | Compare local watchdog responses to supervisor stalls in Python and release Rust. |
 | `pixi run --locked just controls` | Verify the six expected counterexamples. |
 

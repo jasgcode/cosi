@@ -2,11 +2,11 @@ import argparse
 import json
 import os
 from pathlib import Path
-from time import monotonic_ns, sleep
+from time import monotonic_ns, process_time_ns, sleep
 
 from cosi.execution.client import Message
 from cosi.execution.protocol import open_session
-from cosi.execution.simulation import Simulation, freeze, simulation
+from cosi.execution.simulation import Process, Simulation, freeze, simulation
 from cosi.execution.stress import MS, SPACE, measure, worker
 from cosi.execution.watchdog_stress import LIMITS, pulse, submit
 from cosi.kernel.authorization import ExecutionLimits
@@ -83,6 +83,73 @@ def suspended(
     )
 
 
+def usage(proc: Process) -> Message:
+    root = Path("/proc") / str(proc.pid)
+    fields = (root / "stat").read_text().split()
+    return dict(
+        cpu_ms=sum(map(int, fields[13:15])) * 1000 / os.sysconf("SC_CLK_TCK"),
+        rss_kib=int(fields[23]) * os.sysconf("SC_PAGE_SIZE") // 1024,
+        descriptors=len(list((root / "fd").iterdir())),
+    )
+
+
+def soak(rig: Simulation, cycles: int) -> Message:
+    for i in range(1000 + cycles):
+        if i == 1000:
+            initial = [usage(rig.executor), usage(rig.controller)]
+        reply = rig.send(
+            dict(op="retire", session="load", resource="arm", generation=8 + i)
+        )
+        if reply.get("event") != "retired" or reply.get("generation") != 8 + i:
+            raise RuntimeError(reply)
+    final = [usage(rig.executor), usage(rig.controller)]
+    link = rig.send({"op": "inspect"})["transport"]
+    return dict(
+        warmup=1000,
+        cycles=cycles,
+        initial=initial,
+        final=final,
+        connections=link["connections"],
+        exchanges=link["exchanges"],
+    )
+
+
+def delayed_report(rig: Simulation) -> Message:
+    accepted = submit(rig.send, 42, MS)
+    if accepted != "received":
+        return dict(setup=accepted)
+    end = monotonic_ns() + 2_000 * MS
+    while monotonic_ns() < end:
+        events = rig.events()
+        if events and events[-1]["event"] != "started":
+            break
+        sleep(0.0002)
+    else:
+        raise TimeoutError("No controller outcome")
+    terminal = events[-1]
+    if len(events) != 2 or events[0]["event"] != "started":
+        return dict(setup=terminal["event"])
+    observed = terminal.get("observed_at_ns", terminal["at_ns"])
+    device = rig.observe()["events"][-1]
+    if device["event"] not in ("completed", "overrun"):
+        raise RuntimeError(device)
+    if terminal["event"] == "controller_unknown":
+        ack = rig.send(dict(op="retire", session="load", resource="arm", generation=8))
+        if ack["event"] != "controller_unknown":
+            raise RuntimeError(ack)
+    elif (
+        terminal.get("occurred_at_ns") != device["at_ns"]
+        or terminal["event"] != device["event"]
+    ):
+        raise RuntimeError(terminal)
+    return dict(
+        setup="ready",
+        outcome=terminal["event"],
+        controller_event=device["event"],
+        decision_after_end_us=(observed - device["at_ns"]) / 1000,
+    )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument(
@@ -92,7 +159,9 @@ def main() -> None:
         / "release/cosi-executor",
     )
     parser.add_argument(
-        "--mode", choices=("freeze", "watchdog", "short", "load"), default="freeze"
+        "--mode",
+        choices=("freeze", "watchdog", "short", "load", "soak", "delay"),
+        default="freeze",
     )
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument(
@@ -105,15 +174,30 @@ def main() -> None:
         "--rates", type=int, nargs="+", default=[125, 500, 1000, 2500, 5000]
     )
     parser.add_argument("--ms", type=int, default=300)
+    parser.add_argument(
+        "--transport",
+        choices=("per_request", "persistent", "both"),
+        default="per_request",
+    )
+    parser.add_argument("--exchange-us", type=int, default=1_000_000)
+    parser.add_argument("--report-ms", type=int, default=20)
+    parser.add_argument("--cycles", type=int, default=20000)
+    parser.add_argument("--metrics", action="store_true")
     args = parser.parse_args()
+    if not 1 <= args.exchange_us <= 1_000_000 or not 1 <= args.cycles <= 1_000_000:
+        parser.error("Use 1–1000000 microseconds and 1–1000000 cycles")
+    if not 0 <= args.report_ms <= 1000:
+        parser.error("Use a 0–1000 ms report delay")
+    if args.mode == "soak" and args.metrics:
+        parser.error("Disable sample collection during the soak")
     if (
         not 1 <= args.repeats <= 20
         or not all(1 <= t <= 2000 for t in args.freeze_ms)
         or not 100 <= args.ms <= 2000
-        or not all(10 <= r <= 10000 for r in args.rates)
+        or not all(10 <= r <= 20000 for r in args.rates)
     ):
         parser.error(
-            "Use 1–20 repeats, 1–2000 ms freezes, 100–2000 ms loads and 10–10000 Hz"
+            "Use 1–20 repeats, 1–2000 ms freezes, 100–2000 ms loads and 10–20000 Hz"
         )
     load = args.mode == "load"
     guarded = args.mode == "watchdog"
@@ -131,23 +215,55 @@ def main() -> None:
         preempt_latency_ns=0 if load else MS,
         watchdog_timeout_ns=6 * MS if guarded else 0,
     )
+    transports = (
+        ["per_request", "persistent"] if args.transport == "both" else [args.transport]
+    )
+    if load:
+        transports.insert(0, "inline")
+    values = args.rates if load else args.freeze_ms
+    if args.mode == "soak":
+        values = [0]
+    if args.mode == "delay":
+        values = [args.report_ms]
     for rep in range(args.repeats):
-        for value in args.rates if load else args.freeze_ms:
+        for value in values:
             for binary in [None, args.binary] if rep % 2 == 0 else [args.binary, None]:
-                for external in (
-                    ([False, True] if rep % 2 == 0 else [True, False])
-                    if load
-                    else [True]
-                ):
+                for transport in transports if rep % 2 == 0 else reversed(transports):
+                    external = transport != "inline"
                     if external:
-                        with simulation(binary, config) as rig:
+                        with simulation(
+                            binary,
+                            config,
+                            persistent=transport == "persistent",
+                            exchange_us=args.exchange_us,
+                            metrics=args.metrics,
+                            report_ms=value if args.mode == "delay" else 0,
+                        ) as rig:
                             if rig.opened != {"event": "opened"}:
                                 raise RuntimeError(rig.opened)
-                            result = (
-                                measure(rig.send, value, args.ms, 0, 1, limits)
-                                if load
-                                else suspended(rig, value, guarded, limits, hold_ns)
-                            )
+                            if load:
+                                procs = {
+                                    "executor": rig.executor,
+                                    "controller": rig.controller,
+                                }
+                                before = {
+                                    k: usage(p)["cpu_ms"] for k, p in procs.items()
+                                }
+                                start = process_time_ns()
+                                result = measure(rig.send, value, args.ms, 0, 1, limits)
+                                result["supervisor_cpu_ms"] = (
+                                    process_time_ns() - start
+                                ) / MS
+                                for k, p in procs.items():
+                                    result[k + "_cpu_ms"] = (
+                                        usage(p)["cpu_ms"] - before[k]
+                                    )
+                            elif args.mode == "delay":
+                                result = delayed_report(rig)
+                            elif args.mode == "soak":
+                                result = soak(rig, args.cycles)
+                            else:
+                                result = suspended(rig, value, guarded, limits, hold_ns)
                     else:
                         with worker(binary, None, limits) as send:
                             result = measure(send, value, args.ms, 0, 1, limits)
@@ -157,6 +273,8 @@ def main() -> None:
                                 engine="rust" if binary else "python",
                                 mode=args.mode,
                                 external=external,
+                                transport=transport,
+                                exchange_us=args.exchange_us if external else None,
                                 run=rep,
                                 requested_ms=args.ms if load else value,
                                 **result,

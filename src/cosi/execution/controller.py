@@ -5,6 +5,7 @@ import sys
 from dataclasses import dataclass, replace
 from time import CLOCK_MONOTONIC, monotonic_ns
 
+from cosi.execution.link import FRAME_BYTES
 from cosi.execution.pack import Command, Config, Message, Pack
 from cosi.kernel.authorization import uint
 
@@ -113,27 +114,55 @@ async def serve(path: str, controller: Controller) -> None:
         controller.advance(monotonic_ns())
         schedule()
 
+    owner: asyncio.StreamWriter | None = None
+
     async def handle(
         reader: asyncio.StreamReader, writer: asyncio.StreamWriter
     ) -> None:
+        nonlocal owner
         try:
-            msg = json.loads(await reader.readline())
-            if msg["op"] == "start" and controller.options.delivery_ms:
-                await asyncio.sleep(controller.options.delivery_ms / 1000)
-            reply = controller.handle(msg, monotonic_ns())
-            schedule()
-            if msg["op"] == "poll" and controller.options.report_ms:
-                await asyncio.sleep(controller.options.report_ms / 1000)
-            writer.write(json.dumps(reply).encode() + b"\n")
-            await writer.drain()
-        except ConnectionError, ValueError, KeyError, TypeError:
+            while data := await reader.readline():
+                if len(data) > FRAME_BYTES or not data.endswith(b"\n"):
+                    return
+                msg = json.loads(data.decode("utf-8"))
+                if not isinstance(msg, dict):
+                    return
+                seq = msg.pop("exchange_id")
+                if not uint(seq):
+                    return
+                op = msg["op"]
+                if op == "start" and controller.options.delivery_ms:
+                    await asyncio.sleep(controller.options.delivery_ms / 1000)
+                if owner is not None and owner is not writer and op != "inspect":
+                    if op != "start":
+                        return
+                    cmd = Command(**msg["command"])
+                    if (
+                        cmd.generation == controller.pack.generation
+                        and cmd.id not in controller.pack.seen
+                    ):
+                        return
+                reply = controller.handle(msg, monotonic_ns())
+                if op == "bind" and reply["event"] == "bound" and msg.get("persistent"):
+                    owner = writer
+                schedule()
+                if op == "poll" and controller.options.report_ms:
+                    await asyncio.sleep(controller.options.report_ms / 1000)
+                frame = json.dumps({**reply, "exchange_id": seq}).encode() + b"\n"
+                if len(frame) > FRAME_BYTES and op != "inspect":
+                    return
+                writer.write(frame)
+                await writer.drain()
+        except ConnectionError, ValueError, KeyError, TypeError, RecursionError:
             pass
         finally:
             writer.close()
 
     loop.add_reader(timer, wake)
     try:
-        async with await asyncio.start_unix_server(handle, path) as server:
+        async with await asyncio.start_unix_server(
+            handle, path, limit=FRAME_BYTES - 1
+        ) as server:
             print(json.dumps(dict(event="ready")), flush=True)
             done = asyncio.Event()
             loop.add_reader(sys.stdin, done.set)

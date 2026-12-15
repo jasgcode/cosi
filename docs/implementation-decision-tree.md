@@ -129,6 +129,8 @@ What if the supervisor cannot send a stop? Test the [local watchdog](reference/c
 
 What if the executor freezes too? Run the [independent controller trial](decisions/0003-realtime-first.md#freeze-the-executor). Check the end in the controller's own history before resuming execution. A later observation must preserve that time. Missing evidence blocks a transfer.
 
+Is opening a socket for every exchange expensive? [Compare connection reuse](decisions/0003-realtime-first.md#measure-connection-reuse) with identical budgets first. Then inject a late report. Verify that a timeout blocks new work and retirement even if the controller finished.
+
 ## Choose the next task
 
 ```mermaid

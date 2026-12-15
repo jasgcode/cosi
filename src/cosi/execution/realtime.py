@@ -83,13 +83,18 @@ class Realtime:
             self.events.append(report)
         return None
 
+    def invalidate(self) -> None:
+        self.unknown = True
+        if self.link:
+            self.link.close()
+
     def request_stop(self) -> None:
         running = self.pack.running
         if not self.link or not running or running.due_ns >= running.end_ns:
             return
         cmd = self.pack.seen[running.id]
         try:
-            self.link.exchange(
+            ack = self.link.exchange(
                 dict(
                     op="cancel",
                     session=cmd.session,
@@ -98,8 +103,17 @@ class Realtime:
                     id=cmd.id,
                 )
             )
+            if ack.get("event") != "lost" and (
+                ack.get("event") not in ("cancelling", "already_terminal")
+                or not uint(ack.get("id"))
+                or ack["id"] != cmd.id
+            ):
+                raise ValueError
         except OSError, ValueError:
-            pass
+            self.invalidate()
+            self.events.append(
+                dict(event="controller_unknown", id=cmd.id, at_ns=monotonic_ns())
+            )
 
     def controller_step(self, step: Message) -> Message:
         assert self.link
@@ -118,11 +132,16 @@ class Realtime:
         try:
             report = self.link.exchange(request)
             now = monotonic_ns()
-            if report.get("id") != key:
+            if not uint(report.get("id")) or report["id"] != key:
                 raise ValueError
             event = report["event"]
             if not dispatch and event == "running":
                 assert self.pack.running
+                if (
+                    not uint(report["due_ns"])
+                    or not self.pack.now_ns < report["due_ns"] <= cmd.expires_ns
+                ):
+                    raise ValueError
                 self.pack.running.due_ns = report["due_ns"]
                 return report
             at = report["at_ns"]
@@ -130,6 +149,12 @@ class Realtime:
                 raise ValueError
             if dispatch:
                 if event == "started":
+                    if (
+                        at < self.pack.now_ns
+                        or at + cmd.hold_ns + self.pack.config.execution_reserve_ns
+                        > cmd.expires_ns
+                    ):
+                        raise ValueError
                     self.pack.start(cmd, at)
                 elif event not in (
                     "expired",
@@ -140,12 +165,29 @@ class Realtime:
                 ):
                     raise ValueError
             elif event in ("completed", "overrun", "preempted"):
+                running = self.pack.running
+                if running is None:
+                    raise ValueError
+                end = running.end_ns
+                start = end - cmd.hold_ns
+                cutoff = min(cmd.expires_ns, start + self.pack.config.max_hold_ns)
+                excess = max(0, at - cutoff)
+                if at < end:
+                    if not running.due_ns <= at or event != "preempted":
+                        raise ValueError
+                elif event != ("overrun" if excess else "completed"):
+                    raise ValueError
+                if (
+                    not uint(report.get("overrun_ns", 0))
+                    or report.get("overrun_ns", 0) != excess
+                ):
+                    raise ValueError
                 self.pack.running = None
             else:
                 raise ValueError
-            return dict(**report, occurred_at_ns=at, observed_at_ns=now)
+            return {**report, "occurred_at_ns": at, "observed_at_ns": now}
         except OSError, ValueError, KeyError:
-            self.unknown = True
+            self.invalidate()
             return dict(event="controller_unknown", id=key, at_ns=monotonic_ns())
 
     def handle(self, msg: Message) -> Message:
@@ -154,6 +196,7 @@ class Realtime:
                 return {
                     **self.pack.inspect(monotonic_ns()),
                     "events": self.events.copy(),
+                    **({"transport": self.link.inspect()} if self.link else {}),
                 }
             case _ if self.unknown:
                 return dict(event="controller_unknown", at_ns=monotonic_ns())
@@ -189,20 +232,22 @@ class Realtime:
                 request = {k: v for k, v in msg.items() if k != "now_ns"}
                 try:
                     ack = self.link.exchange(request)
-                    if any(
+                    if not uint(ack.get("generation")) or any(
                         ack.get(k) != reply[k]
                         for k in ("event", "session", "resource", "generation")
                     ):
                         raise ValueError
                     reply["at_ns"] = monotonic_ns()
                 except OSError, ValueError:
-                    self.unknown = True
+                    self.invalidate()
                     reply = dict(event="controller_unknown", at_ns=monotonic_ns())
             if (
                 reply.get("event") in ("cancelling", "draining")
                 or reply is self.pack.watchdog.trip
             ):
                 self.request_stop()
+                if self.unknown:
+                    reply = dict(event="controller_unknown", at_ns=monotonic_ns())
             if reply is self.pack.watchdog.trip:
                 self.events.append(reply)
             self.replies.put(reply)

@@ -24,6 +24,11 @@ RETIRE = dict(op="retire", session="load", resource="arm", generation=8)
 CANCEL = dict(op="cancel", session="load", resource="arm", generation=7, id=42)
 
 
+@pytest.fixture(params=[False, True], ids=["per_request", "persistent"])
+def transport(request: pytest.FixtureRequest) -> bool:
+    return request.param
+
+
 @pytest.fixture(params=["python", "rust"])
 def engine(request: pytest.FixtureRequest, binary: Path) -> Path | None:
     return binary if request.param == "rust" else None
@@ -46,8 +51,8 @@ def target(key: int = 42, hold: int = 30, window: int = 500) -> Message:
     )
 
 
-def test_normal_delivery(engine: Path | None) -> None:
-    with simulation(engine, SESSION) as rig:
+def test_normal_delivery(engine: Path | None, transport: bool) -> None:
+    with simulation(engine, SESSION, persistent=transport) as rig:
         cmd = target()
         assert rig.submit(cmd)["event"] == "received"
         sleep(0.08)
@@ -62,16 +67,18 @@ def test_normal_delivery(engine: Path | None) -> None:
     [(55, "expired"), (95, "insufficient_time")],
     ids=["expired_in_transit", "delivery_consumes_budget"],
 )
-def test_recheck_at_controller(engine: Path | None, window: int, expected: str) -> None:
-    with simulation(engine, SESSION, delivery_ms=75) as rig:
+def test_recheck_at_controller(
+    engine: Path | None, transport: bool, window: int, expected: str
+) -> None:
+    with simulation(engine, SESSION, persistent=transport, delivery_ms=75) as rig:
         assert rig.submit(target(hold=30, window=window))["event"] == "received"
         sleep(0.11)
         assert rig.events()[-1]["event"] == expected
         assert rig.observe()["starts"] == []
 
 
-def test_duplicate_at_both_boundaries(engine: Path | None) -> None:
-    with simulation(engine, SESSION) as rig:
+def test_duplicate_at_both_boundaries(engine: Path | None, transport: bool) -> None:
+    with simulation(engine, SESSION, persistent=transport) as rig:
         cmd = target()
         rig.submit(cmd)
         assert rig.submit(cmd)["event"] == "duplicate"
@@ -79,8 +86,8 @@ def test_duplicate_at_both_boundaries(engine: Path | None) -> None:
         assert rig.observe()["starts"] == [cmd]
 
 
-def test_freeze_before_delivery(engine: Path | None) -> None:
-    with simulation(engine, SESSION) as rig:
+def test_freeze_before_delivery(engine: Path | None, transport: bool) -> None:
+    with simulation(engine, SESSION, persistent=transport) as rig:
         assert rig.submit(target(window=80), delay_ns=35 * MS)["event"] == "received"
         with freeze(rig.executor):
             sleep(0.14)
@@ -89,8 +96,8 @@ def test_freeze_before_delivery(engine: Path | None) -> None:
         assert rig.observe()["starts"] == []
 
 
-def test_end_during_freeze(engine: Path | None) -> None:
-    with simulation(engine, SESSION) as rig:
+def test_end_during_freeze(engine: Path | None, transport: bool) -> None:
+    with simulation(engine, SESSION, persistent=transport) as rig:
         rig.submit(target(hold=60))
         assert rig.events()[0]["event"] == "started"
         with freeze(rig.executor):
@@ -103,8 +110,8 @@ def test_end_during_freeze(engine: Path | None) -> None:
         assert rig.events()[-1]["event"] == "completed"
 
 
-def test_successor_stays_upstream(engine: Path | None) -> None:
-    with simulation(engine, SESSION) as rig:
+def test_successor_stays_upstream(engine: Path | None, transport: bool) -> None:
+    with simulation(engine, SESSION, persistent=transport) as rig:
         cmd = target(hold=60)
         rig.submit(cmd)
         assert rig.submit(target(43, 10, 85))["event"] == "received"
@@ -115,8 +122,10 @@ def test_successor_stays_upstream(engine: Path | None) -> None:
         assert rig.observe()["starts"] == [cmd]
 
 
-def test_executor_exit_does_not_stop_clock(engine: Path | None) -> None:
-    with simulation(engine, SESSION) as rig:
+def test_executor_exit_does_not_stop_clock(
+    engine: Path | None, transport: bool
+) -> None:
+    with simulation(engine, SESSION, persistent=transport) as rig:
         rig.submit(target(hold=60))
         assert rig.events()[0]["event"] == "started"
         rig.kill_executor()
@@ -126,8 +135,10 @@ def test_executor_exit_does_not_stop_clock(engine: Path | None) -> None:
         assert end["event"] == "completed" and end["at_ns"] < before
 
 
-def test_resume_after_supervision_expiry(engine: Path | None) -> None:
-    with simulation(engine, {**SESSION, "watchdog_timeout_ns": 50 * MS}) as rig:
+def test_resume_after_supervision_expiry(engine: Path | None, transport: bool) -> None:
+    with simulation(
+        engine, {**SESSION, "watchdog_timeout_ns": 50 * MS}, persistent=transport
+    ) as rig:
         assert (
             rig.send(heartbeat("load", "arm", 7, 1, monotonic_ns()))["event"]
             == "heartbeat"
@@ -144,8 +155,10 @@ def test_resume_after_supervision_expiry(engine: Path | None) -> None:
         assert [cmd["id"] for cmd in rig.observe()["starts"]] == [42]
 
 
-def test_lost_stop_preserves_original_bound(engine: Path | None) -> None:
-    with simulation(engine, SESSION, lose_cancel=True) as rig:
+def test_lost_stop_preserves_original_bound(
+    engine: Path | None, transport: bool
+) -> None:
+    with simulation(engine, SESSION, persistent=transport, lose_cancel=True) as rig:
         rig.submit(target(hold=60))
         assert rig.send(CANCEL)["event"] == "cancelling"
         sleep(0.12)
@@ -154,8 +167,8 @@ def test_lost_stop_preserves_original_bound(engine: Path | None) -> None:
         assert rig.events()[-1]["event"] == "completed"
 
 
-def test_delayed_evidence(engine: Path | None) -> None:
-    with simulation(engine, SESSION, report_ms=40) as rig:
+def test_delayed_evidence(engine: Path | None, transport: bool) -> None:
+    with simulation(engine, SESSION, persistent=transport, report_ms=40) as rig:
         rig.submit(target())
         sleep(0.12)
         end = rig.events()[-1]
@@ -163,8 +176,8 @@ def test_delayed_evidence(engine: Path | None) -> None:
         assert end["observed_at_ns"] - end["occurred_at_ns"] >= 40 * MS
 
 
-def test_missing_evidence_blocks_transfer(engine: Path | None) -> None:
-    with simulation(engine, SESSION, lose_report=True) as rig:
+def test_missing_evidence_blocks_transfer(engine: Path | None, transport: bool) -> None:
+    with simulation(engine, SESSION, persistent=transport, lose_report=True) as rig:
         rig.submit(target())
         rig.submit(target(43))
         sleep(0.1)
@@ -177,8 +190,8 @@ def test_missing_evidence_blocks_transfer(engine: Path | None) -> None:
         assert len(rig.observe()["starts"]) == 1
 
 
-def test_controller_fences_old_generation(engine: Path | None) -> None:
-    with simulation(engine, SESSION) as rig:
+def test_controller_fences_old_generation(engine: Path | None, transport: bool) -> None:
+    with simulation(engine, SESSION, persistent=transport) as rig:
         assert rig.send(RETIRE)["event"] == "retired"
         assert (
             rig.device(dict(op="start", command=target()))["event"]
@@ -187,14 +200,18 @@ def test_controller_fences_old_generation(engine: Path | None) -> None:
         assert rig.observe()["starts"] == []
 
 
-def test_missing_capability_refuses_session(engine: Path | None) -> None:
-    with simulation(engine, SESSION, independent_timeout=False) as rig:
+def test_missing_capability_refuses_session(
+    engine: Path | None, transport: bool
+) -> None:
+    with simulation(
+        engine, SESSION, persistent=transport, independent_timeout=False
+    ) as rig:
         assert rig.opened == {"event": "unsupported_controller"}
         assert rig.observe()["starts"] == []
 
 
-def test_controller_itself_wakes_late(engine: Path | None) -> None:
-    with simulation(engine, SESSION) as rig:
+def test_controller_itself_wakes_late(engine: Path | None, transport: bool) -> None:
+    with simulation(engine, SESSION, persistent=transport) as rig:
         rig.submit(target(hold=60))
         assert rig.events()[0]["event"] == "started"
         with freeze(rig.controller):
@@ -205,8 +222,10 @@ def test_controller_itself_wakes_late(engine: Path | None) -> None:
         assert rig.events()[-1]["event"] == "overrun"
 
 
-def test_frozen_handoff_needs_report(engine: Path | None) -> None:
-    with simulation(engine, {**SESSION, "preempt_latency_ns": 0}) as rig:
+def test_frozen_handoff_needs_report(engine: Path | None, transport: bool) -> None:
+    with simulation(
+        engine, {**SESSION, "preempt_latency_ns": 0}, persistent=transport
+    ) as rig:
         rig.submit(target(hold=60))
         assert rig.send(RETIRE)["event"] == "draining"
         transfer = handoff(CELL, SPACE.interface, Revoke("A", "B")).cell

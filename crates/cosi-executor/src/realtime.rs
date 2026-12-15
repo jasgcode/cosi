@@ -83,7 +83,7 @@ impl Scheduler {
             }
             if report["event"] == "dispatch" || report["event"] == "poll" {
                 report = self.controller_step(&report).unwrap_or_else(|| {
-                    self.unknown = true;
+                    self.invalidate();
                     json!({"event":"controller_unknown","id":report["id"],"at_ns":now_ns()})
                 });
                 if report["event"] == "running" {
@@ -95,15 +95,32 @@ impl Scheduler {
         None
     }
 
-    fn request_stop(&self) {
-        let (Some(link), Some(running)) = (&self.link, &self.pack.running) else {
+    fn invalidate(&mut self) {
+        self.unknown = true;
+        if let Some(link) = self.link.as_mut() {
+            link.close();
+        }
+    }
+
+    fn request_stop(&mut self) {
+        let (Some(link), Some(running)) = (&mut self.link, &self.pack.running) else {
             return;
         };
         if running.due_ns >= running.end_ns {
             return;
         }
         let c = &self.pack.seen[&running.id];
-        link.exchange(json!({"op":"cancel","session":c.session,"resource":c.resource,"generation":c.generation,"id":c.id}));
+        let key = c.id;
+        let ack=link.exchange(json!({"op":"cancel","session":c.session,"resource":c.resource,"generation":c.generation,"id":key}));
+        if !ack.is_some_and(|a| {
+            a["event"] == "lost"
+                || (a["id"] == key
+                    && matches!(a["event"].as_str(), Some("cancelling" | "already_terminal")))
+        }) {
+            self.invalidate();
+            self.events
+                .push(json!({"event":"controller_unknown","at_ns":now_ns(),"id":key}));
+        }
     }
 
     fn controller_step(&mut self, step: &Value) -> Option<Value> {
@@ -114,14 +131,18 @@ impl Scheduler {
         } else {
             json!({"op":"poll","id":id})
         };
-        let mut report = self.link.as_ref()?.exchange(request)?;
+        let mut report = self.link.as_mut()?.exchange(request)?;
         let now = now_ns();
         if report["id"] != id {
             return None;
         }
         let event = report["event"].as_str()?;
         if !dispatch && event == "running" {
-            self.pack.running.as_mut()?.due_ns = report["due_ns"].as_u64()?;
+            let due = report["due_ns"].as_u64()?;
+            if due <= self.pack.now || due > self.pack.seen[&id].expires_ns {
+                return None;
+            }
+            self.pack.running.as_mut()?.due_ns = due;
             return Some(report);
         }
         let at = report["at_ns"].as_u64()?;
@@ -129,7 +150,18 @@ impl Scheduler {
             return None;
         }
         match (dispatch, event) {
-            (true, "started") => self.pack.start(id, at),
+            (true, "started") => {
+                let cmd = &self.pack.seen[&id];
+                if at < self.pack.now
+                    || at
+                        .checked_add(cmd.hold_ns)?
+                        .checked_add(self.pack.config.execution_reserve_ns)?
+                        > cmd.expires_ns
+                {
+                    return None;
+                }
+                self.pack.start(id, at)
+            }
             (
                 true,
                 "expired"
@@ -138,7 +170,30 @@ impl Scheduler {
                 | "supervision_elapsed"
                 | "stale_generation",
             ) => {}
-            (false, "completed" | "overrun" | "preempted") => self.pack.running = None,
+            (false, "completed" | "overrun" | "preempted") => {
+                let running = self.pack.running.as_ref()?;
+                let cmd = &self.pack.seen[&id];
+                let start = running.end_ns - cmd.hold_ns;
+                let cutoff = cmd
+                    .expires_ns
+                    .min(start.saturating_add(self.pack.config.max_hold_ns));
+                let excess = at.saturating_sub(cutoff);
+                let expected = if at < running.due_ns && at < running.end_ns {
+                    return None;
+                } else if at < running.end_ns {
+                    "preempted"
+                } else if excess > 0 {
+                    "overrun"
+                } else {
+                    "completed"
+                };
+                if event != expected
+                    || report.get("overrun_ns").map_or(Some(0), Value::as_u64)? != excess
+                {
+                    return None;
+                }
+                self.pack.running = None;
+            }
             _ => return None,
         }
         report["occurred_at_ns"] = json!(at);
@@ -169,6 +224,9 @@ impl Scheduler {
             Live::Inspect {} => {
                 let mut result = self.pack.inspect(now_ns());
                 result["events"] = json!(self.events);
+                if let Some(link) = &self.link {
+                    result["transport"] = link.inspect();
+                }
                 result
             }
             Live::Receive { delay_ns, command } => {
@@ -247,7 +305,7 @@ impl Scheduler {
             };
             self.advance();
             let mut reply = self.handle(request);
-            if let Some(link) = &self.link
+            if let Some(link) = &mut self.link
                 && reply["event"] == "retired"
             {
                 let request = json!({"op":"retire","session":reply["session"],"resource":reply["resource"],"generation":reply["generation"]});
@@ -256,7 +314,7 @@ impl Scheduler {
                         .iter()
                         .all(|k| ack[*k] == reply[*k])
                 }) {
-                    self.unknown = true;
+                    self.invalidate();
                     reply = json!({"event":"controller_unknown"});
                 }
                 reply["at_ns"] = json!(now_ns());
@@ -266,6 +324,9 @@ impl Scheduler {
                 || self.pack.watchdog.trip.as_ref() == Some(&reply)
             {
                 self.request_stop();
+                if self.unknown {
+                    reply = json!({"event":"controller_unknown","at_ns":now_ns()});
+                }
             }
             if self.pack.watchdog.trip.as_ref() == Some(&reply) {
                 self.events.push(reply.clone());
@@ -279,7 +340,7 @@ impl Scheduler {
 }
 
 #[derive(Default)]
-pub struct Realtime(Option<Worker>, Option<String>);
+pub struct Realtime(Option<Worker>, Option<Link>);
 
 struct Worker {
     requests: Sender<Live>,
@@ -295,7 +356,11 @@ impl Drop for Realtime {
 
 impl Realtime {
     pub fn with_controller(path: String) -> Self {
-        Self(None, Some(path))
+        Self::configured(path, false, Duration::from_secs(1), false)
+    }
+
+    pub fn configured(path: String, persistent: bool, budget: Duration, metrics: bool) -> Self {
+        Self(None, Some(Link::new(path, persistent, budget, metrics)))
     }
     pub fn close(&mut self) -> Option<Value> {
         let worker = self.0.take()?;
@@ -317,16 +382,18 @@ impl Realtime {
         let Some(mut pack) = Pack::new(config) else {
             return invalid();
         };
-        let link = self.1.as_ref().map(|s| Link(s.clone()));
-        if let Some(controller) = &link {
-            let request = json!({"op":"bind","config":pack.config});
+        if let Some(controller) = &mut self.1 {
+            let request =
+                json!({"op":"bind","config":pack.config,"persistent":controller.persistent});
             if controller.exchange(request)
                 != Some(json!({"event":"bound","independent_timeout":true}))
             {
+                controller.close();
                 return json!({"event":"unsupported_controller"});
             }
             pack.external = true;
         }
+        let link = self.1.take();
         let (tx, rx) = channel();
         let (reply, result) = channel();
         let handle = thread::spawn(move || {

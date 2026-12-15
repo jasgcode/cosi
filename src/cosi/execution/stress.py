@@ -217,6 +217,31 @@ def check_finish(row: Message, start: int, expiry: int, limits: ExecutionLimits)
     return excess
 
 
+def transport_stats(log: Message) -> Message:
+    if "transport" not in log:
+        return {}
+    link = log["transport"]
+    samples = link["samples"] or []
+    steady = samples[1:]
+    return dict(
+        connections=link["connections"],
+        exchanges=link["exchanges"],
+        sample_count=len(samples),
+        bind_us=samples[0][3] / 1000 if samples else None,
+        connect_us=stats([s[0] for s in steady if s[0]]),
+        encode_us=stats([s[1] for s in steady]),
+        decode_us=stats([s[2] for s in steady]),
+        roundtrip_us=stats([s[3] for s in steady]),
+        evidence_delay_us=stats(
+            [
+                e["observed_at_ns"] - e["occurred_at_ns"]
+                for e in log["events"]
+                if e["event"] in ("completed", "overrun")
+            ]
+        ),
+    )
+
+
 def measure(
     send: Exchange,
     hz: int,
@@ -349,6 +374,7 @@ def measure(
         queue_us=stats(queues),
         wake_late_us=stats(overshoot),
         sender_late_us=stats(lateness),
+        **transport_stats(log),
     )
 
 

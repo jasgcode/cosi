@@ -1,3 +1,4 @@
+import argparse
 import json
 import sys
 
@@ -15,13 +16,34 @@ def unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
 def main() -> None:
     pack = None
     live = None
-    link = None
-    if len(sys.argv) == 4 and sys.argv[1:3] == ["--realtime", "--controller"]:
-        link = Link(sys.argv[3])
-    elif sys.argv[1:] not in ([], ["--realtime"]):
-        raise SystemExit(
-            "usage: python -m cosi.execution [--realtime [--controller PATH]]"
+    parser = argparse.ArgumentParser(allow_abbrev=False)
+    parser.add_argument("--realtime", action="store_true")
+    parser.add_argument("--controller")
+    parser.add_argument("--persistent", action="store_true")
+    parser.add_argument("--metrics", action="store_true")
+    parser.add_argument("--exchange-us", type=int, default=1_000_000)
+    args = parser.parse_args()
+    if (
+        (args.controller and not args.realtime)
+        or (
+            not args.controller
+            and (args.persistent or args.metrics or args.exchange_us != 1_000_000)
         )
+        or not 1 <= args.exchange_us <= 1_000_000
+    ):
+        parser.error(
+            "Controller options require --realtime --controller PATH and a 1–1000000 µs budget"
+        )
+    link = (
+        Link(
+            args.controller,
+            persistent=args.persistent,
+            exchange_us=args.exchange_us,
+            metrics=args.metrics,
+        )
+        if args.controller
+        else None
+    )
     try:
         for line in sys.stdin:
             try:
@@ -34,17 +56,20 @@ def main() -> None:
                     config = Config(**msg)
                     if link:
                         try:
-                            bound = link.exchange(dict(op="bind", config=msg))
+                            bound = link.exchange(
+                                dict(op="bind", config=msg, persistent=link.persistent)
+                            )
                         except OSError, ValueError:
                             bound = {}
                         if bound != dict(event="bound", independent_timeout=True):
+                            link.close()
                             print(
                                 json.dumps(dict(event="unsupported_controller")),
                                 flush=True,
                             )
                             continue
                     pack = Pack(config, external=link is not None)
-                    if sys.argv[1:]:
+                    if args.realtime:
                         from cosi.execution.realtime import Realtime
 
                         live = Realtime(pack, link)
@@ -60,6 +85,8 @@ def main() -> None:
             print(json.dumps(response, allow_nan=False), flush=True)
     finally:
         summary = live.close() if live is not None else None
+        if link:
+            link.close()
     if summary is not None:
         print(json.dumps(summary), flush=True)
 
