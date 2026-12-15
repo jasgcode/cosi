@@ -1,0 +1,13 @@
+[
+  {"name": "empty_stream", "frames": [], "expected": "missing"},
+  {"name": "latest_frame", "frames": [["camera", 1, 80, 81, 10], ["camera", 2, 90, 91, 20], ["camera", 3, 98, 99, 30]], "expected": [3]},
+  {"name": "capacity_eviction", "frames": [["camera", 1, 75, 76, 10], ["camera", 2, 82, 83, 20], ["camera", 3, 90, 91, 30], ["camera", 4, 98, 99, 40]], "history": 3, "expected": [2, 3, 4]},
+  {"name": "out_of_order_sequence", "frames": [["camera", 2, 90, 91, 20], ["camera", 1, 85, 92, 10]], "expected": "out_of_order"},
+  {"name": "duplicate_frame", "frames": [["camera", 1, 90, 91, 10], ["camera", 1, 90, 91, 10]], "expected": "duplicate"},
+  {"name": "frozen_snapshot_after_overwrites", "frames": [["camera", 1, 75, 76, 10]], "after_selection": [["camera", 2, 82, 83, 20], ["camera", 3, 90, 91, 30], ["camera", 4, 98, 99, 40]], "expected": [1]},
+  {"name": "stale_frame", "frames": [["camera", 1, 60, 61, 10]], "expected": "stale"},
+  {"name": "future_capture", "frames": [["camera", 1, 95, 90, 10]], "expected": "future_capture"},
+  {"name": "excessive_stream_skew", "frames": [["camera", 1, 75, 76, 10], ["joint", 1, 95, 96, 5]], "sources": ["camera", "joint"], "expected": "skew"},
+  {"name": "missing_joint_stream", "frames": [["camera", 1, 95, 96, 10]], "sources": ["camera", "joint"], "expected": "missing"},
+  {"name": "last_two_temporal_frames", "frames": [["camera", 1, 75, 76, 10], ["camera", 2, 82, 83, 20], ["camera", 3, 90, 91, 30], ["camera", 4, 98, 99, 40]], "history": 2, "expected": [3, 4]}
+]

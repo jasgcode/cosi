@@ -133,6 +133,10 @@ Is opening a socket for every exchange expensive? [Compare connection reuse](dec
 
 Can the scheduler renew supervision while a report is late? [Test the IPC worker](decisions/0003-realtime-first.md#test-the-ipc-worker) with and without a renewal. If the scheduler responds quickly but cancellation still arrives late, inspect the outstanding controller exchange. Check on-time throughput before choosing a mode.
 
+### Keep observations fresh
+
+Can the policy keep up with capture? [Compare four strategies](reference/observation-streaming.md#compare-policies) with the same timing budget. If the queue ages out, sample the newest frame. If motion matters, test a bounded history and count missed turns. If inference alone consumes the freshness budget, change the model or task before changing the buffer.
+
 ## Choose the next task
 
 ```mermaid
@@ -162,6 +166,7 @@ Both executors process queued work while the supervisor stalls. Next, record the
 | [One bounded action](#one-bounded-action) | Verified in Python. Both input formats agree on the joint targets, units, duration and access decision. Each retains its original evidence. |
 | [Execution protocol](#execution-protocol) | Fifteen scripted cases run against Python and Rust. After retirement, delayed 42 and duplicated 43 produce one start of 43. |
 | [Realtime mock](decisions/0003-realtime-first.md#first-integration-check) | Both mocks reject expired work and complete valid work during supervisor silence. Both check the issued horizon, report observed overruns and support an optional watchdog. A separate mock controller can end a hold during executor suspension. |
+| [Observation streaming](reference/observation-streaming.md) | Python captures during inference. Both executors reject commands that expire in transit. Compare age at start and tracking error across the whole trial. |
 | Journal and replay | Replace the test record with durable decisions before dispatch. Replay the decisions offline. Preserve unknown execution outcomes without contacting a device. |
 | Combined trial | Run A, B and observer C together. Delay 42, then repeat with a lost retirement report. Measure queue delay, observation age at application, deadline misses and time to the last old effect. |
 

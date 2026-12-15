@@ -32,6 +32,10 @@ stress *args:
     cargo build --locked --quiet --release -p cosi-executor
     python -m cosi.execution.stress "$@"
 
+stream *args:
+    cargo build --locked --quiet --release -p cosi-executor
+    python -m cosi.execution.stream_stress "$@"
+
 async-ipc *args:
     cargo build --locked --quiet --release -p cosi-executor
     python -m cosi.execution.async_stress "$@"
