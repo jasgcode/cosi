@@ -137,6 +137,8 @@ Can the scheduler renew supervision while a report is late? [Test the IPC worker
 
 Can the policy keep up with capture? [Compare four strategies](reference/observation-streaming.md#compare-policies) with the same timing budget. If the queue ages out, sample the newest frame. If motion matters, test a bounded history and count missed turns. If inference alone consumes the freshness budget, change the model or task before changing the buffer.
 
+Does image movement consume the budget? [Compare copying and borrowing in Python and Rust](reference/observation-streaming.md#camera-buffers). If borrowing loses frames, check how many slots the slowest reader pins. If acquisition improves, confirm that observation age at action start improves too.
+
 ## Choose the next task
 
 ```mermaid

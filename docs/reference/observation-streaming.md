@@ -41,3 +41,41 @@ Defaults are eight frames per source, 250 ms freshness, 1 ms delivery, a 1 ms ho
 Read age at actual start alongside starts, refusals, unused frames and missed reversals. The target changes direction once a second. Response measures time to the first change in the correct direction using post-turn input before the next turn or trial end. Tracking error averages absolute error in radians every millisecond, including periods with no starts. For scoring, use zero initially and retain the last started target between updates. This approximates setpoint tracking only.
 
 See the [input examples](../../tests/fixtures/observations.json) and [worker and timing tests](../../tests/realtime/test_streaming.py).
+
+## Camera buffers
+
+The camera experiment feeds a Python consumer from either a [Python pool](../../src/cosi/execution/camera.py) or a [Rust pool](../../crates/cosi-camera/src/lib.rs) loaded through PyO3. Each can copy the selected image or lend a read-only view. Capture always copies staging bytes into a preallocated slot. Only the second copy varies. Camera data stays in process and the existing executor protocol carries commands.
+
+### Hold a frame during inference
+
+1. Declare a fixed layout for each observation source. The pool checks width, height, RGB8 or 16-bit depth encoding and row stride, including padding. It preserves the optical frame and byte order. One image can occupy up to 64 MiB and the pools together up to 512 MiB. Consumer copies and driver memory are extra.
+2. Call `publish(frame, pixels)`, or reserve a slot and commit or abort the ticket exactly once. Capture fills the slot outside the metadata lock. An unfinished write stays invisible. If the latest complete image and active leases leave no reusable slot, capture returns `full`. It never waits for a reader to finish inference.
+3. Call `select(actor, requirements, now_ns)`. The bank checks reader access, receipt, history, gaps, skew and freshness together. A successful selection holds one grant for the actor across all requested sources. A frame reference belongs to one bank, session, source, slot and reuse counter. It conveys no control authority.
+4. Release each `image.pixels` after the last read. A derived view keeps its grant alive even if the parent has been released. With borrowing, that also keeps the slot pinned. With copying, the consumer owns a separate immutable image. After cancellation the callback or an asynchronous transfer may still need the pixels. Keep the view until that read finishes.
+
+A stalled borrower and two slots illustrate the trade-off. The reader holds frame 1. The camera publishes frame 2. It must drop frame 3 to keep both earlier images intact. With a third slot, capture can alternate between the two unpinned slots. See the [shared traces](../../tests/fixtures/camera.json) and [tests](../../tests/realtime/test_camera.py).
+
+### Compare the four configurations
+
+```sh
+pixi run --locked just camera --count 100 --scene pair depth front dual
+pixi run --locked just camera --scene pair dual pressure burst depth front --ms 1500 --cost 5 100 --repeats 2
+pixi run --locked just camera --scene pair dual burst --metadata --repeats 2
+pixi run --locked just camera --scene dual --cost 300 --repeats 2
+pixi run --locked -e profile just camera-profile
+```
+
+The [driver](../../src/cosi/execution/camera_stress.py) builds on the release extension. Each configuration runs in a fresh process. The second repetition reverses order. With `--count`, the driver compares the digest and counts for the same sequence across all four configurations. Live trials use synchronized synthetic sources, one capture thread, a simulated policy delay, one Python executor and the independent controller. Age starts at scheduled capture and ends at the recorded command start. The driver checks start IDs against the controller and requires the hold to fit in the 250 ms freshness window.
+
+| Scene | Input | Slots per source |
+| --- | --- | ---: |
+| pair | Two 640 × 480 RGB8 streams, 30 Hz | 8 |
+| depth | RGB8 and 16-bit depth at 640 × 480, 30 Hz | 8 |
+| front | One 1920 × 1080 RGB8 stream, 30 Hz | 8 |
+| dual | Two 1280 × 720 RGB8 streams, 60 Hz | 8 |
+| burst | Same pair at 240 Hz | 8 |
+| pressure | Two 640 × 480 RGB8 streams at 60 Hz with a second reader stalled for half the trial | 2 |
+
+Fill time includes generation and the source checksum. Publication covers one image. Acquisition covers the entire selected set. The consumer checks each CRC after its delay. `--metadata` skips both CRCs and still fills, publishes and acquires the buffers. Check drops by cause, starts, refusals and age together. `peak_pinned_bytes` counts distinct slots held by consumers. RSS and CPU measurements cover the trial process, including Python, and exclude the executor and controller children.
+
+[Camera profiling](../../src/cosi/execution/camera_profile.py) replays 512 pairs per pass. Scalene samples all four paths. Callgrind counts instructions inside matching PyO3 methods for the two Rust configurations. Read the text reports in the printed directory under `target/profiles/`. Instruction counts depend on instrumentation and the memory copy implementation. Compare timing only in uninstrumented trials. These experiments exclude real cameras, device transfers, tensor conversion and learned inference.

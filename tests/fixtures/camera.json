@@ -1,0 +1,22 @@
+[
+  {"name":"empty","capacity":3,"steps":[["get","A",1,"missing"]]},
+  {"name":"padding","capacity":3,"steps":[["put",1,"accepted"],["get","A",1,1],["read","A",1]]},
+  {"name":"short_buffer","capacity":3,"steps":[["put",1,"size",7],["get","A",1,"missing"],["put",2,"accepted"]]},
+  {"name":"long_buffer","capacity":3,"steps":[["put",1,"size",9],["put",2,"accepted"]]},
+  {"name":"duplicate","capacity":3,"steps":[["put",2,"accepted"],["put",2,"duplicate"]]},
+  {"name":"regression","capacity":3,"steps":[["put",2,"accepted"],["put",1,"out_of_order"]]},
+  {"name":"wrong_clock","capacity":3,"steps":[["put",1,"wrong_clock",8,"device"]]},
+  {"name":"reader_access","capacity":3,"steps":[["put",1,"accepted"],["get","X",1,"refused"]]},
+  {"name":"capture_deadline","capacity":3,"steps":[["put",1,"accepted"],["get","A",30,1],["get","B",31,"stale"]]},
+  {"name":"not_received","capacity":3,"steps":[["put",2,"accepted"],["get","A",1,"missing"]]},
+  {"name":"partial_write","capacity":3,"steps":[["put",1,"accepted"],["begin",2,"reserved"],["get","A",2,1],["finish",2,"accepted"],["get","B",2,2]]},
+  {"name":"one_writer","capacity":3,"steps":[["begin",1,"reserved"],["begin",2,"busy"],["abort",1,"aborted"],["put",2,"accepted"]]},
+  {"name":"ticket_replay","capacity":3,"steps":[["begin",1,"reserved"],["abort",1,"aborted"],["begin",2,"reserved"],["finish",1,"invalid_ticket"],["finish",2,"accepted"]]},
+  {"name":"reader_quota","capacity":3,"steps":[["put",1,"accepted"],["get","A",1,1],["get","A",1,"busy"],["release","A"],["get","A",1,1]]},
+  {"name":"wraparound","capacity":3,"steps":[["put",1,"accepted"],["get","A",1,1],["put",2,"accepted"],["put",3,"accepted"],["put",4,"accepted"],["read","A",1],["get","B",4,4]]},
+  {"name":"exhaustion_recovery","capacity":3,"steps":[["put",1,"accepted"],["get","A",1,1],["put",2,"accepted"],["get","B",2,2],["put",3,"accepted"],["put",4,{"copy":"accepted","borrow":"full"}],["read","A",1],["read","B",2],["release","A"],["put",5,"accepted"],["get","A",5,5]]},
+  {"name":"two_readers","capacity":2,"steps":[["put",1,"accepted"],["get","A",1,1],["get","B",1,1],["release","A"],["put",2,"accepted"],["put",3,{"copy":"accepted","borrow":"full"}],["read","B",1],["release","B"],["put",4,"accepted"]]},
+  {"name":"recycled_reference","capacity":2,"steps":[["put",1,"accepted"],["get","A",1,1],["release","A"],["put",2,"accepted"],["put",3,"accepted"],["resolve",1,"stale_reference"]]},
+  {"name":"cancelled_reader_still_running","capacity":2,"steps":[["put",1,"accepted"],["get","A",1,1],["slice","A"],["put",2,"accepted"],["put",3,{"copy":"accepted","borrow":"full"}],["read","A",1],["release","A"],["put",4,"accepted"]]},
+  {"name":"last_complete_protected","capacity":2,"steps":[["put",1,"accepted"],["get","A",1,1],["put",2,"accepted"],["begin",3,{"copy":"reserved","borrow":"full"}],["get","B",3,2]]}
+]

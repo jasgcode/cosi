@@ -82,3 +82,12 @@ profile:
     @test "${PIXI_ENVIRONMENT_NAME:-}" = profile || { echo 'Run pixi run --locked -e profile just profile' >&2; exit 1; }
     cargo build --locked --quiet --release -p cosi-executor
     python -m cosi.execution.profile_replay
+
+camera *args:
+    cargo build --locked --quiet --release -p cosi-camera
+    python -m cosi.execution.camera_stress "$@"
+
+camera-profile:
+    @test "${PIXI_ENVIRONMENT_NAME:-}" = profile || { echo 'Run pixi run --locked -e profile just camera-profile' >&2; exit 1; }
+    cargo build --locked --quiet --release -p cosi-camera
+    python -m cosi.execution.camera_profile
