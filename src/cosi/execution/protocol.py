@@ -81,6 +81,9 @@ class Evidence:
 
     def observe(self, report: dict[str, Any]) -> None:
         match report:
+            case {"event": "controller_unknown", "id": key}:
+                if self.execution(key) in ("started", "cancelling"):
+                    self._execution[key] = "unknown"
             case {"event": "cancelled_before_start", "id": key}:
                 self._execution.setdefault(key, "cancelled_before_start")
             case {"event": ("started" | "already_running"), "id": key}:

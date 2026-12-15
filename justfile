@@ -32,6 +32,10 @@ stress *args:
     cargo build --locked --quiet --release -p cosi-executor
     python -m cosi.execution.stress "$@"
 
+controller *args:
+    cargo build --locked --quiet --release -p cosi-executor
+    python -m cosi.execution.controller_stress "$@"
+
 watchdog *args:
     cargo build --locked --quiet --release -p cosi-executor
     python -m cosi.execution.watchdog_stress "$@"

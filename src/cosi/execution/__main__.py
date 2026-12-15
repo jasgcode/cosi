@@ -1,6 +1,7 @@
 import json
 import sys
 
+from cosi.execution.link import Link
 from cosi.execution.pack import Config, Pack
 
 
@@ -14,8 +15,13 @@ def unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
 def main() -> None:
     pack = None
     live = None
-    if sys.argv[1:] not in ([], ["--realtime"]):
-        raise SystemExit("usage: python -m cosi.execution [--realtime]")
+    link = None
+    if len(sys.argv) == 4 and sys.argv[1:3] == ["--realtime", "--controller"]:
+        link = Link(sys.argv[3])
+    elif sys.argv[1:] not in ([], ["--realtime"]):
+        raise SystemExit(
+            "usage: python -m cosi.execution [--realtime [--controller PATH]]"
+        )
     try:
         for line in sys.stdin:
             try:
@@ -25,11 +31,23 @@ def main() -> None:
                     and isinstance(msg, dict)
                     and msg.pop("op", None) == "open"
                 ):
-                    pack = Pack(Config(**msg))
+                    config = Config(**msg)
+                    if link:
+                        try:
+                            bound = link.exchange(dict(op="bind", config=msg))
+                        except OSError, ValueError:
+                            bound = {}
+                        if bound != dict(event="bound", independent_timeout=True):
+                            print(
+                                json.dumps(dict(event="unsupported_controller")),
+                                flush=True,
+                            )
+                            continue
+                    pack = Pack(config, external=link is not None)
                     if sys.argv[1:]:
                         from cosi.execution.realtime import Realtime
 
-                        live = Realtime(pack)
+                        live = Realtime(pack, link)
                     response = {"event": "opened"}
                 elif live is not None and isinstance(msg, dict):
                     response = live.exchange(msg)

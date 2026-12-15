@@ -1,13 +1,17 @@
+from dataclasses import asdict
 from queue import Empty, SimpleQueue
 from threading import Thread
 from time import monotonic_ns, sleep
 
+from cosi.execution.link import Link
 from cosi.execution.pack import Message, Pack
 from cosi.kernel.authorization import uint
 
 
 class Realtime:
-    def __init__(self, pack: Pack):
+    def __init__(self, pack: Pack, link: Link | None = None):
+        self.link = link
+        self.unknown = False
         self.pack = pack
         self.release = 0
         self.events: list[Message] = []
@@ -31,7 +35,7 @@ class Realtime:
 
     def disconnect(self) -> None:
         watchdog = self.pack.watchdog
-        if not watchdog.timeout_ns:
+        if not watchdog.timeout_ns or self.unknown:
             return
         if watchdog.trip is None:
             now = monotonic_ns()
@@ -42,10 +46,13 @@ class Realtime:
                 else "disconnected"
             )
             self.events.append(self.pack.trip(now, reason))
+            self.request_stop()
         while (wait := self.advance()) is not None:
             sleep(wait)
 
     def due(self) -> int | None:
+        if self.unknown:
+            return None
         deadline = self.pack.watchdog.due()
         due = self.command_due()
         if due is None:
@@ -66,8 +73,80 @@ class Realtime:
             now = monotonic_ns()
             if now < due:
                 return min((due - now) / 1e9, 60.0)
-            self.events.append(self.pack.handle({"op": "advance", "now_ns": now}))
+            report = self.pack.handle({"op": "advance", "now_ns": now})
+            if report["event"] == "watchdog_expired":
+                self.request_stop()
+            if report["event"] in ("dispatch", "poll"):
+                report = self.controller_step(report)
+                if report["event"] == "running":
+                    continue
+            self.events.append(report)
         return None
+
+    def request_stop(self) -> None:
+        running = self.pack.running
+        if not self.link or not running or running.due_ns >= running.end_ns:
+            return
+        cmd = self.pack.seen[running.id]
+        try:
+            self.link.exchange(
+                dict(
+                    op="cancel",
+                    session=cmd.session,
+                    resource=cmd.resource,
+                    generation=cmd.generation,
+                    id=cmd.id,
+                )
+            )
+        except OSError, ValueError:
+            pass
+
+    def controller_step(self, step: Message) -> Message:
+        assert self.link
+        key = step["id"]
+        cmd = self.pack.seen[key]
+        dispatch = step["event"] == "dispatch"
+        request = (
+            dict(
+                op="start",
+                command=asdict(cmd),
+                start_before_ns=self.pack.watchdog.due(),
+            )
+            if dispatch
+            else dict(op="poll", id=key)
+        )
+        try:
+            report = self.link.exchange(request)
+            now = monotonic_ns()
+            if report.get("id") != key:
+                raise ValueError
+            event = report["event"]
+            if not dispatch and event == "running":
+                assert self.pack.running
+                self.pack.running.due_ns = report["due_ns"]
+                return report
+            at = report["at_ns"]
+            if not uint(at) or at > now:
+                raise ValueError
+            if dispatch:
+                if event == "started":
+                    self.pack.start(cmd, at)
+                elif event not in (
+                    "expired",
+                    "insufficient_reserve",
+                    "insufficient_time",
+                    "supervision_elapsed",
+                    "stale_generation",
+                ):
+                    raise ValueError
+            elif event in ("completed", "overrun", "preempted"):
+                self.pack.running = None
+            else:
+                raise ValueError
+            return dict(**report, occurred_at_ns=at, observed_at_ns=now)
+        except OSError, ValueError, KeyError:
+            self.unknown = True
+            return dict(event="controller_unknown", id=key, at_ns=monotonic_ns())
 
     def handle(self, msg: Message) -> Message:
         match msg:
@@ -76,6 +155,8 @@ class Realtime:
                     **self.pack.inspect(monotonic_ns()),
                     "events": self.events.copy(),
                 }
+            case _ if self.unknown:
+                return dict(event="controller_unknown", at_ns=monotonic_ns())
             case {"op": "receive"} if "now_ns" not in msg:
                 delay = msg.pop("delay_ns", 0)
                 now = monotonic_ns()
@@ -101,9 +182,27 @@ class Realtime:
                 return
             self.advance()
             try:
-                reply = self.handle(msg)
+                reply: Message = self.handle(msg)
             except ValueError, TypeError, OverflowError:
                 reply = {"event": "invalid_message"}
+            if self.link and reply.get("event") == "retired":
+                request = {k: v for k, v in msg.items() if k != "now_ns"}
+                try:
+                    ack = self.link.exchange(request)
+                    if any(
+                        ack.get(k) != reply[k]
+                        for k in ("event", "session", "resource", "generation")
+                    ):
+                        raise ValueError
+                    reply["at_ns"] = monotonic_ns()
+                except OSError, ValueError:
+                    self.unknown = True
+                    reply = dict(event="controller_unknown", at_ns=monotonic_ns())
+            if (
+                reply.get("event") in ("cancelling", "draining")
+                or reply is self.pack.watchdog.trip
+            ):
+                self.request_stop()
             if reply is self.pack.watchdog.trip:
                 self.events.append(reply)
             self.replies.put(reply)

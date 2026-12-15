@@ -102,7 +102,8 @@ class Running:
 
 
 class Pack:
-    def __init__(self, config: Config):
+    def __init__(self, config: Config, *, external: bool = False):
+        self.external = external
         self.config = config
         self.watchdog = Watchdog(config.watchdog_timeout_ns)
         self.generation = config.generation
@@ -249,6 +250,8 @@ class Pack:
         if self.running is not None:
             if self.now_ns < self.running.due_ns:
                 return {"event": "idle"}
+            if self.external:
+                return dict(event="poll", id=self.running.id)
             key, end = self.running.id, self.running.end_ns
             self.running = None
             if self.now_ns < end:
@@ -266,10 +269,15 @@ class Pack:
         self.pending = None
         if error := self._check(cmd):
             return {"event": error, "id": cmd.id}
-        self.starts.append(cmd)
-        end = self.now_ns + cmd.hold_ns
-        self.running = Running(cmd.id, end, end)
+        if self.external:
+            return dict(event="dispatch", id=cmd.id)
+        self.start(cmd, self.now_ns)
         return {"event": "started", "id": cmd.id}
+
+    def start(self, cmd: Command, at_ns: int) -> None:
+        self.starts.append(cmd)
+        end = at_ns + cmd.hold_ns
+        self.running = Running(cmd.id, end, end)
 
     def _retire(self, session: str, resource: str, generation: int) -> Message:
         if error := self._routing_error(session, resource):

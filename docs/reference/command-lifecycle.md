@@ -97,6 +97,17 @@ A receive can include a test-only `delay_ns` to hold the pending slot after rece
 
 Inspect returns the start history and a timestamped `events` list of autonomous starts, preemptions, completions, overruns and refusals. The scheduler runs independently of pipe reads. Inspection copies the history and can perturb execution. Take snapshots after short runs. See the [stress procedure](../decisions/0003-realtime-first.md#run-a-load-sweep).
 
+## Independent controller
+
+The [simulation harness](../../src/cosi/execution/simulation.py) starts a Python controller and either live executor in separate Linux processes. The default mock still executes holds locally. With `--realtime --controller PATH`, the executor uses a private Unix socket and requires a matching session configuration and independent timeout support. Failed negotiation gives `unsupported_controller`. There is no fallback to local execution.
+
+1. **Dispatch.** The executor keeps the pending slot. It forwards just the eligible target with the original ID, scope, absolute window and hold. If supervision is enabled it includes the last permissible start boundary. The [controller](../../src/cosi/execution/controller.py) rechecks everything at arrival, including generation, duplicate IDs, limits and reserve. It never queues a successor.
+2. **Execution.** An absolute Linux monotonic timer wakes the controller independently. The controller records the actual wake and any overrun. A lost stop request leaves the original bound in force. Watchdog expiry in the executor cannot force an earlier stop during a freeze.
+3. **Evidence.** The executor polls at the expected end. The controller may still be running. The executor releases the running slot only on a terminal report. `occurred_at_ns` and `at_ns` record the controller event. `observed_at_ns` records receipt by the executor. The supervisor may inspect it later. Delayed observation alone cannot turn a timely finish into an overrun.
+4. **Transfer.** Retirement discards upstream work and waits for the terminal report. A successful retry must also install the new generation on the controller before the executor confirms retirement. An uncertain exchange yields `controller_unknown` and blocks subsequent execution and transfer in that session. The independent test observer cannot authorize recovery.
+
+The [live fixtures](../../tests/realtime/test_controller.py) exercise executor suspension, process death, lost and delayed messages, generation fencing and late controller wakes. The [contract tests](../../tests/contracts/test_controller.py) vary transit time and wake lateness without sleeping. All participants trust one host clock. The test socket, histories and fault injection are local and ephemeral. The controller shares the host and cannot enforce a physical deadline or protect against its own suspension.
+
 ## Proposed runtime rules
 
 | Stage | Observable outcome |

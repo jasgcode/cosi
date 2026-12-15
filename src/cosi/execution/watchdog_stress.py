@@ -14,17 +14,19 @@ from cosi.kernel.authorization import AuthorizedCommand, ExecutionLimits, author
 LIMITS = ExecutionLimits(20 * MS, 100 * MS, MS)
 
 
-def submit(send: Exchange, key: int, hold: int) -> str:
+def submit(
+    send: Exchange, key: int, hold: int, limits: ExecutionLimits = LIMITS
+) -> str:
     now = monotonic_ns()
     decision = authorize(
         CELL,
         "A",
         JointTarget(SPACE, (0, 0, 0), hold),
         SPACE,
-        LIMITS,
+        limits,
         command_id=key,
         now_ns=now,
-        expires_ns=now + LIMITS.max_authorization_horizon_ns,
+        expires_ns=now + limits.max_authorization_horizon_ns,
     )
     if not isinstance(decision, AuthorizedCommand):
         raise RuntimeError(decision)

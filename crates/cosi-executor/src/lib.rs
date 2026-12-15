@@ -1,3 +1,4 @@
+mod controller;
 pub mod realtime;
 mod watchdog;
 use serde::de::{MapAccess, Visitor, value::MapAccessDeserializer};
@@ -6,7 +7,7 @@ use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use watchdog::Watchdog;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Config {
     session: String,
@@ -111,6 +112,7 @@ impl Running {
 }
 
 struct Pack {
+    external: bool,
     config: Config,
     watchdog: Watchdog,
     now: u64,
@@ -141,6 +143,7 @@ impl Pack {
             return None;
         }
         Some(Self {
+            external: false,
             config,
             watchdog: Watchdog::default(),
             now: 0,
@@ -324,6 +327,9 @@ impl Pack {
             if self.now < running.due_ns {
                 return json!({"event":"idle"});
             }
+            if self.external {
+                return json!({"event":"poll","id":running.id});
+            }
             let (id, end) = (running.id, running.end_ns);
             self.running = None;
             if self.now < end {
@@ -349,14 +355,21 @@ impl Pack {
         if let Some(error) = self.check(c) {
             return json!({"event":error,"id":id});
         }
+        if self.external {
+            return json!({"event":"dispatch","id":id});
+        }
+        self.start(id, self.now);
+        json!({"event":"started","id":id})
+    }
+
+    fn start(&mut self, id: u64, at: u64) {
         self.starts.push(id);
-        let end_ns = self.now + c.hold_ns;
+        let end_ns = at + self.seen[&id].hold_ns;
         self.running = Some(Running {
             id,
             end_ns,
             due_ns: end_ns,
         });
-        json!({"event":"started","id":id})
     }
 
     fn retire(&mut self, session: String, resource: String, generation: u64) -> Value {

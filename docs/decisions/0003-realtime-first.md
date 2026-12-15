@@ -67,6 +67,24 @@ pixi run --locked just watchdog --mode disconnect
 
 Repeat with `--cpus SUPERVISOR EXECUTOR` and add competing work on each CPU separately. Count setup failures separately. These are workload observations on a shared host. No threshold gates CI.
 
+## Freeze the executor
+
+The [driver](../../src/cosi/execution/controller_stress.py) pairs both executors with the same [independent Python controller](../reference/command-lifecycle.md#independent-controller). Each trial launches fresh processes. The launcher suspends only its own child and waits for suspension before timing the pause.
+
+```sh
+pixi run --locked just controller --mode freeze --repeats 5
+pixi run --locked just controller --mode watchdog --repeats 5
+pixi run --locked just controller --mode short --repeats 20
+pixi run --locked just controller --mode load --repeats 4
+```
+
+- **Freeze** runs a 19 ms hold under a 20 ms cap, 100 ms authorization horizon and 1 ms reserve. Pauses range from 1 to 1,000 ms. Compare `hold_us` with `evidence_delay_us`. Only `ended_before_probe` confirms an end during suspension before the observer read the log.
+- **Watchdog** adds one heartbeat, a 6 ms supervision window, 1 ms stop delay and queued 43. Require 43 to be discarded. The watchdog runs in the executor. If the executor sleeps through the hold, the controller can finish 42 before receiving any stop request.
+- **Short** compares a 500 µs hold under a 1 ms cap with and without 10 ms suspension. Check `paused_before_due` and count missed setups separately. Polling can mask a slow autonomous timer.
+- **Load** alternates inline and independent execution at 125–5,000 Hz with the same scheduled arrivals. Compare on-time completions per attempt, including refusals and overruns. Each period is the command window up to 8 ms. The extra process introduces encoding, socket and scheduling costs.
+
+The controller uses Linux `timerfd` with an absolute monotonic deadline. Timer precision, scheduler latency and IPC overhead are separate measurements. These trials establish no hardware guarantees.
+
 ## Trade-off
 
 Timing variation makes failures harder to explain. Use two simulation settings to investigate them. **Standard** pauses between calls while preserving observation limits. **Privileged** allows inspection of simulator state and exploratory resets. Report these results separately from Realtime trials.
