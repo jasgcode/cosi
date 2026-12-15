@@ -57,6 +57,26 @@ The [model check](README.md#check-the-handoff) explores possible event orders. T
 
 If a control fails, inspect the named property and trace first. Keep the model and controls independent of the Python runtime.
 
+## Profile the executors
+
+Use the optional profile environment when a repeatable workload points to CPU cost in the executor. The default environment and `just check` do not run profilers. From the repository root, run the normal stress workload first, then profile a fixed trace.
+
+```sh
+pixi run --locked just stream --live --rates 60 --costs 100
+pixi run --locked -e profile just profile
+```
+
+The second command installs the locked profiling tools on demand and builds the Rust executor in release mode. The [replay](src/cosi/execution/profile_replay.py) generates one session and 19,999 commands with a 1 ms hold on a scripted clock. It feeds the same request file to the Python and Rust executors, then repeats under [Scalene](https://github.com/plasma-umass/scalene) and [Callgrind](https://valgrind.org/docs/manual/cl-manual.html). Each pass must produce the expected 59,998 replies in order. The trace exercises the JSON protocol over redirected files. It excludes live IPC, camera capture and inference.
+
+Open the printed directory under `target/profiles/`. Each run gets a fresh directory. Keep reports local because they can include source and paths.
+
+| Report | Question |
+| --- | --- |
+| `scalene.txt` and `scalene.json` | Which lines account for Python, native and system time in the Python executor? This recipe samples CPU only. |
+| `callgrind.txt` and `callgrind.out` | Which functions execute the most instructions in the Rust executor? Some Linux distributions require matching libc debug symbols for Valgrind. |
+
+Use each report to choose a change within that implementation. CPU samples and instruction counts have different units. Rerun the original workload **without instrumentation** to compare latency, refusals and missed deadlines. Inspect the default package list when updating the shared Pixi solve group.
+
 ## Start from a published main
 
 For a fresh clone use `jj git clone https://github.com/jasgcode/cosi.git`. In an existing Git checkout without jj, run `jj git init --colocate .` once. Check your author identity with `jj config get user.name` and `jj config get user.email`. Set either missing value with `jj config set --repo` and the key and value.

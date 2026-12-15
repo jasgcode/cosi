@@ -14,3 +14,14 @@ ty = ">=1.4.0,<2"
 [pypi-dependencies]
 cosi = { path = ".", editable = true }
 tach = ">=0.35.3, <0.36"
+
+[feature.profile.dependencies]
+valgrind = ">=3.22,<4"
+perl = "5.*"
+
+[feature.profile.pypi-dependencies]
+scalene = ">=2.4,<3"
+
+[environments]
+default = { features = [], solve-group = "core" }
+profile = { features = ["profile"], solve-group = "core" }

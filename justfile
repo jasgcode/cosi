@@ -77,3 +77,8 @@ controls: verify-tlx
     expect_violation NoStartInRevocationGap -config spec/Handoff.cfg -inv NoStartInRevocationGap
     expect_violation NoGrantAfterStaleRefusal -config spec/Handoff.cfg -inv NoGrantAfterStaleRefusal
     expect_violation NoExpiryDuringTransfer -config spec/Handoff.cfg -inv NoExpiryDuringTransfer
+
+profile:
+    @test "${PIXI_ENVIRONMENT_NAME:-}" = profile || { echo 'Run pixi run --locked -e profile just profile' >&2; exit 1; }
+    cargo build --locked --quiet --release -p cosi-executor
+    python -m cosi.execution.profile_replay
