@@ -12,7 +12,7 @@ ruff = ">=0.17.7,<0.18"
 ty = ">=1.4.0,<2"
 
 [pypi-dependencies]
-cosi = { path = ".", editable = true }
+cosi = { path = ".", editable = true, extras = ["yaml"] }
 tach = ">=0.35.3, <0.36"
 
 [feature.profile.dependencies]

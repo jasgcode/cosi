@@ -1,0 +1,37 @@
+{
+  "comparison": {
+    "name": "tracking",
+    "vary": ["successor"],
+    "conditions": [
+      {"name": "stay"},
+      {"name": "copy", "successor": "half"},
+      {"name": "switch", "successor": "follow"}
+    ],
+    "scenarios": [
+      {"name": "left", "amplitude_rad": 0.5},
+      {"name": "right", "amplitude_rad": -0.25}
+    ]
+  },
+  "cases": [
+    {"id": "minimal", "input": {}, "episodes": 1},
+    {"id": "deterministic", "input": {"seed": 37}},
+    {"id": "conditions", "episodes": 6},
+    {"id": "matched_inputs", "groups": 2},
+    {"id": "repetitions", "input": {"repetitions": 2}, "episodes": 12, "groups": 4},
+    {"id": "duplicate_episode", "error": "episode_id"},
+    {"id": "duplicate_condition", "input": {"conditions": [{"name": "a"}, {"name": "a"}]}, "error": "conditions"},
+    {"id": "missing_condition", "error": "assignment"},
+    {"id": "undeclared_difference", "input": {"vary": []}, "error": "successor"},
+    {"id": "declared_difference", "input": {"vary": ["delay_ms"], "conditions": [{"name": "fast", "successor": "follow"}, {"name": "slow", "successor": "follow", "delay_ms": 2}]}, "episodes": 4},
+    {"id": "invalid_timing", "input": {"duration_ms": 5}, "error": "duration_ms"},
+    {"id": "unsupported_scorer", "input": {"scorer": "unknown-v2"}, "error": "scorer"},
+    {"id": "round_trip"},
+    {"id": "changed_defaults"},
+    {"id": "never_launched", "status": "unstarted"},
+    {"id": "setup_failure", "status": "setup_failed"},
+    {"id": "interruption", "status": "interrupted"},
+    {"id": "retry_keeps_original", "status": "setup_failed"},
+    {"id": "matched_aggregation", "pairs": 1, "delta_rad": -0.125},
+    {"id": "offline_rescore", "pairs": 2, "delta_rad": -0.09375}
+  ]
+}

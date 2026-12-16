@@ -175,6 +175,7 @@ Keep [storage-load measurements](decisions/0003-realtime-first.md#storage-load) 
 | [Durable journal](reference/command-lifecycle.md#durable-decision-journal) | Both executors run 20 cases. Kill the supervisor before release and after a start. Recover the same approval with unknown execution. Check [grouped evidence](reference/command-lifecycle.md#grouped-evidence) through rollback, lost acknowledgment and idle flushes. |
 | [Offline replay](reference/command-lifecycle.md#offline-decision-replay) | Recompute decisions and identify the first mismatch. Preserve unknown execution outcomes without contacting a device. |
 | [Scientific episodes](reference/command-lifecycle.md#scientific-episodes) | Both mocks run 16 scripted cases. Rescore the saved attempt independently from decision replay. Withhold confirmation and separate a blocked transfer from missing tracking evidence. |
+| [Experiment manifests](reference/command-lifecycle.md#experiment-manifests) | Python and Rust run paired scripted reversals. The Python package accepts policy functions and scores each comparison on its own complete pairs. |
 | Combined trial | Run A, B and observer C together. Delay 42, then repeat with a lost retirement report. Measure queue delay, observation age at application, deadline misses and time to the last old effect. |
 
 The early mock tests isolate execution with scripted inputs. Require the full [command lifecycle](reference/command-lifecycle.md) before claiming end-to-end behavior.

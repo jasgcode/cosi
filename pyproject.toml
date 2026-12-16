@@ -5,7 +5,14 @@ build-backend = "hatchling.build"
 [project]
 name = "cosi"
 version = "0.1.0"
+readme = "README.md"
 requires-python = ">=3.14"
+
+[project.optional-dependencies]
+yaml = ["PyYAML>=6,<7"]
+
+[project.scripts]
+cosi = "cosi.experiments.cli:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/cosi"]

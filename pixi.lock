@@ -777,6 +777,8 @@ packages:
   timestamp: 1792758382821
 - pypi: ./
   name: cosi
+  requires_dist:
+  - pyyaml>=6,<7 ; extra == 'yaml'
   requires_python: '>=3.14'
 - pypi: https://files.pythonhosted.org/packages/06/2d/ed933f51fb38d0a4e72e2fa148aafcb5a0158a96f115639f1693f4af782e/nvidia_ml_py-13.620.70-py3-none-any.whl
   name: nvidia-ml-py

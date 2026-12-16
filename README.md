@@ -4,6 +4,38 @@ COSI explores how multiple agents can share one robot while the world keeps movi
 
 **Timing limits.** COSI is a research supervisor. Its Realtime setting keeps the world clock running while agents think. Agent responses and SQLite writes can miss deadlines. A slow commit can also delay revocation. Keep time-critical control and stopping independent of the supervisor. See [how to choose a journal writer](docs/reference/command-lifecycle.md#choosing-a-journal-writer).
 
+## Run a Python experiment
+
+Install the local checkout with `python -m pip install .` in a Python 3.14 environment. The Python mock needs no third-party runtime packages. In a notebook, `from cosi.experiments import run` followed by `run()` creates and scores one attempt in a new directory under `cosi-runs/`.
+
+To compare a policy with the baseline, pass a Python function. This example runs six scripted episodes. A tracks half the observed target. At the reversal A either stays, hands control to another actor using the same rule, or hands control to your function.
+
+```python
+from cosi.experiments import Condition, Experiment, Scenario, run, summarize
+
+
+def follow(frame):
+    return frame.value
+
+
+study = Experiment(
+    scenarios=(Scenario("left"), Scenario("right", amplitude_rad=-0.25)),
+    conditions=(
+        Condition("stay"),
+        Condition("copy", successor="half"),
+        Condition("switch", successor="lab-v1"),
+    ),
+    vary=("successor",),
+)
+result = run(study, policies={"lab-v1": follow})
+print(result["comparisons"]["switch-stay"])
+assert summarize(result["directory"]) == result
+```
+
+The expected difference is −0.09375 radians across two matched scenarios. This checks a scripted setpoint task with a fixed 1 ms inference interval. The mock does not measure policy speed or physical tracking. See [plans, retries and offline analysis](docs/reference/command-lifecycle.md#experiment-manifests). The verification tools below are for contributors.
+
+## Current capabilities
+
 **Working today.** The [TLA+ model](spec/Handoff.tla) explores one handoff. The Python kernel [resolves each interface to a subsystem](src/cosi/kernel/resources.py) and [decides who may take control](src/cosi/kernel/step.py). The [command IR](docs/implementation-decision-tree.md#one-bounded-action) translates a single absolute joint target between tensor-shaped lists and named positions. The [in-memory supervisor](docs/reference/command-lifecycle.md#in-memory-supervisor) orders requests, handles retries and checks dispatch. An optional [SQLite journal](docs/reference/command-lifecycle.md#durable-decision-journal) commits approvals before release and preserves unknown outcomes after a crash. [Sixteen scenarios](tests/fixtures/supervisor.json) exercise it against each mock executor, Python and Rust, in separate processes. [Fifteen execution cases](tests/fixtures/execution.json) compare every reply and each mock’s start history. [Fifteen bounds cases](tests/fixtures/bounds.json) check how long work may remain authorized and expose late finishes. The supervisor can [cancel one command](docs/reference/command-lifecycle.md#individual-cancellation) before it starts. Both mocks can also [interrupt a running hold](docs/reference/command-lifecycle.md#active-preemption) when enabled. An optional [local watchdog](docs/reference/command-lifecycle.md#local-watchdog) blocks new work when supervision expires. The [Realtime mock](docs/decisions/0003-realtime-first.md) also runs on its own clock through supervisor stalls. Both executors can delegate holds to a separate [Python controller mock](docs/reference/command-lifecycle.md#independent-controller) that keeps time during executor freezes. The [streaming experiment](docs/reference/observation-streaming.md) keeps collecting observations during inference and bounds command lifetime by input freshness. Robot drivers remain open.
 
 **Scientific episodes.** [Sixteen scripted trials](tests/fixtures/episodes.json) test the [episode recorder and scorer](docs/reference/command-lifecycle.md#scientific-episodes) on both executors. An attempt keeps its identity through a handoff. Tracking error includes time spent waiting, and missing evidence can leave one metric unknown while others remain usable.

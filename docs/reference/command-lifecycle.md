@@ -152,9 +152,33 @@ Run `pixi run --locked just replay path/to/trial.sqlite` from the repository roo
 
 An interrupted session can match through the last committed event. A match leaves missing execution evidence unknown. A structural error raises `JournalError`. A decision mismatch raises `Divergence` with the first affected event and field. The CLI returns a nonzero exit code for either failure. The build identifier describes the recording. Replay uses the installed code, so compare the same build for reproduction or another build to investigate a rule change.
 
+## Experiment manifests
+
+Use the [Python example](../../README.md#run-a-python-experiment) first. The installed `cosi.experiments` package accepts an `Experiment` or builds one with `Experiment.from_dict(settings)`. Pass ordinary Python values from your own configuration system. The shipped experiment supports one scripted reversal, one joint and at most one handoff.
+
+- **Plan.** `plan(directory, study)` freezes a versioned `manifest.json` and ordered `assignments.jsonl` before launching anything. The plan ID covers the resolved settings and assignment digest. `load_plan(directory)` checks both. Each scenario and repetition gets all conditions in a shared group. The seed rotates order. It does not randomize the task or make repeats independent.
+- **Run.** `run(study, output=directory, policies=bindings)` plans and executes. Omit `output` for a new run on each iteration. `run(directory, policies=bindings)` continues only unstarted assignments. Use one writer per directory. Existing attempts, including failures and uncertain work, remain intact. Use `retry(directory, episode_id, policies=bindings)` for a separate attempt under `retries/`. Retries stay outside the original comparison.
+- **Score.** `summarize(directory)` recomputes the report from saved evidence without invoking policies or executors. Each difference is the later condition minus the earlier one, averaged over their complete matched pairs. Lower error is better. Check pair counts against planned groups. Missing evidence can bias comparisons. The run also exports one row per original assignment in `results.jsonl`.
+
+Built-in policies are `half` and `follow`. Custom functions take one scalar `Frame` and return a joint target in radians within [−1, 1]. Use stateless functions and versioned names. A manifest stores names, not executable code or model weights. Change the name and use a fresh directory when a policy changes. Rebind custom functions only to run new work. The task samples at 0 and at the reversal or delayed takeover, waits one scripted millisecond per prediction and requests a 1 ms hold. Declare any differences in `successor`, `delay_ms`, `drop_confirmation` or `freshness_ms` in `vary`.
+
+To use Rust, build `cargo build --locked -p cosi-executor` in the checkout. Set `backend="rust"` on the experiment and pass `binary=Path("target/debug/cosi-executor")` to `run`. The wheel includes the Python mock. Rust still uses the same Python experiment runner.
+
+### Optional shell interface
+
+Use `cosi run` for a quick Python mock or supply a JSON definition, a YAML file with the optional `yaml` extra, or a saved directory. Prefix a command with `cosi agent` for JSON output. The CLI runs built-in policies. Use Python to supply callbacks.
+
+```sh
+echo '{"name":"demo","repetitions":2}' | cosi agent plan - --out cosi-runs/demo
+cosi run cosi-runs/demo
+cosi agent summarize cosi-runs/demo
+```
+
+Run `pixi run --locked just test tests/contracts/test_experiment.py` to check the [20 fixture behaviors](../../tests/fixtures/experiments.json), both executors, custom functions and the CLI.
+
 ## Scientific episodes
 
-An episode covers one assigned attempt, including changes of control. The first [scorer](../../src/cosi_experiments/episode.py) uses a scripted clock starting at zero, a single mock joint and at most one transfer. Run `pixi run --locked just test tests/contracts/test_episode.py -v` for [16 cases](../../tests/fixtures/episodes.json) per executor.
+An episode covers one assigned attempt, including changes of control. The first [scorer](../../src/cosi/experiments/episode.py) uses a scripted clock starting at zero, a single mock joint and at most one transfer. Run `pixi run --locked just test tests/contracts/test_episode.py -v` for [16 cases](../../tests/fixtures/episodes.json) per executor.
 
 The [trial driver](../../tests/contracts/test_episode.py) writes a fresh directory for each attempt.
 
@@ -164,7 +188,7 @@ The [trial driver](../../tests/contracts/test_episode.py) writes a fresh directo
 | `decisions.sqlite` | One session named for the episode. The ordinary supervisor journal holds submitted proposals, their input frames, decisions and delivered reports. An unsuccessful setup has no journal. |
 | `evidence.json` | The harness records elapsed wall time, end time, reason, independent reports and their receipt times, inspected starts and the final mock observation before reset. |
 
-Use `pixi run --locked just rescore path/to/episode` after the executor exits. In Python, use `score(read_episode(directory))` from `cosi_experiments.episode`. Decision replay separately checks the SQLite file. Observer reports never authorize a handoff.
+Use `pixi run --locked just rescore path/to/episode` after the executor exits. In Python, use `score(read_episode(directory))` from `cosi.experiments.episode`. Decision replay separately checks the SQLite file. Observer reports never authorize a handoff.
 
 For each millisecond before the horizon, compare the reference to the last started first-joint setpoint, beginning with the initial value. Average the absolute differences over the entire window. This is a mock tracking proxy. The final task check uses a separate sample at the horizon and the declared tolerance. In the fixture the harness derives this sample from the mock setpoint. There is no physical sensor.
 
