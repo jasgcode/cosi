@@ -190,8 +190,7 @@ class History:
         )
 
 
-def validate(history: History) -> None:
-    config = history.config
+def _check_config(config: Message) -> None:
     required = {
         "session",
         "build",
@@ -209,6 +208,81 @@ def validate(history: History) -> None:
         or not uint(config["first_command_id"])
     ):
         raise JournalError("Invalid session configuration")
+
+
+def _check_report(row: Message, released: set[int]) -> None:
+    report = row["report"]
+    key = row["command_id"]
+    if (
+        not isinstance(report, dict)
+        or report.get("id") != key
+        or report["event"] != row["operation"]
+        or report.get("at_ns") != row["reported_ns"]
+        or report.get("generation") != row["generation"]
+    ):
+        raise JournalError("Invalid report reference")
+    if row["outcome"] == row["operation"] and key is not None and key not in released:
+        raise JournalError("Report without release")
+
+
+def _check_request(row: Message, requests: dict[tuple[str, str], Message]) -> None:
+    identity = (row["actor"], row["request_id"])
+    first = requests.get(identity)
+    if row["retry"]:
+        fields = ("input", "operation", "outcome", "command_id")
+        if first is None or any(first[field] != row[field] for field in fields):
+            raise JournalError("Invalid request retry")
+    elif row["outcome"] == "conflict":
+        if first is None or (
+            first["input"] == row["input"] and first["operation"] == row["operation"]
+        ):
+            raise JournalError("Invalid request conflict")
+    elif first is not None:
+        raise JournalError("Duplicate request")
+    else:
+        requests[identity] = row
+
+
+def _check_command(row: Message, config: Message, expected_id: int) -> None:
+    command = row["command"]
+    submitted = row["input"]
+    if row["operation"] == "proposal":
+        expires = min(
+            submitted["job"]["snapshot"]["fresh_until_ns"],
+            row["observed_ns"] + config["limits"]["max_authorization_horizon_ns"],
+        )
+    else:
+        expires = submitted["expires_ns"]
+    if (
+        not uint(row["command_id"])
+        or row["command_id"] != expected_id
+        or command["id"] != expected_id
+        or command["session"] != config["session"]
+        or command["owner"] != row["actor"]
+        or command["generation"] != row["generation"]
+        or command["issued_ns"] != row["observed_ns"]
+        or command["expires_ns"] != expires
+        or command["resource"] != config["space"]["resource"]
+        or command["space"] != config["space"]["id"]
+        or command["hold_ns"] != submitted["action"]["hold_ns"]
+        or command["positions_rad"] != submitted["action"]["positions_rad"]
+    ):
+        raise JournalError("Invalid command reference")
+
+
+def _check_dispatch(row: Message, approved: set[int], released: set[int]) -> None:
+    key = row["command_id"]
+    if row["outcome"] != "unknown_command" and key not in approved:
+        raise JournalError("Dispatch without approval")
+    if row["outcome"] == "dispatched":
+        if key in released:
+            raise JournalError("Duplicate release")
+        released.add(key)
+
+
+def validate(history: History) -> None:
+    config = history.config
+    _check_config(config)
     requests: dict[tuple[str, str], Message] = {}
     approved: set[int] = set()
     released: set[int] = set()
@@ -218,69 +292,15 @@ def validate(history: History) -> None:
         if row["sequence"] != sequence or not uint(now) or now < previous:
             raise JournalError("Invalid event order")
         previous = now
-        key = row["command_id"]
-        outcome = row["outcome"]
         if "report" in row:
-            report = row["report"]
-            if (
-                not isinstance(report, dict)
-                or report.get("id") != key
-                or report["event"] != row["operation"]
-                or report.get("at_ns") != row["reported_ns"]
-                or report.get("generation") != row["generation"]
-            ):
-                raise JournalError("Invalid report reference")
-            if outcome == row["operation"] and key is not None and key not in released:
-                raise JournalError("Report without release")
+            _check_report(row, released)
         elif row["operation"] in ("submit", "proposal", "grant"):
-            identity = (row["actor"], row["request_id"])
-            if row["retry"]:
-                first = requests[identity]
-                if any(
-                    first[field] != row[field]
-                    for field in ("input", "operation", "outcome", "command_id")
-                ):
-                    raise JournalError("Invalid request retry")
-            elif outcome == "conflict":
-                if identity not in requests:
-                    raise JournalError("Conflict without original request")
-            else:
-                if identity in requests:
-                    raise JournalError("Duplicate request")
-                requests[identity] = row
-                if outcome == "approved":
-                    command = row["command"]
-                    if row["operation"] == "proposal":
-                        expires = min(
-                            row["input"]["job"]["snapshot"]["fresh_until_ns"],
-                            now + config["limits"]["max_authorization_horizon_ns"],
-                        )
-                    else:
-                        expires = row["input"]["expires_ns"]
-                    if (
-                        not uint(key)
-                        or key != config["first_command_id"] + len(approved)
-                        or command["id"] != key
-                        or command["session"] != history.config["session"]
-                        or command["owner"] != row["actor"]
-                        or command["generation"] != row["generation"]
-                        or command["issued_ns"] != now
-                        or command["expires_ns"] != expires
-                        or command["resource"] != config["space"]["resource"]
-                        or command["space"] != config["space"]["id"]
-                        or command["hold_ns"] != row["input"]["action"]["hold_ns"]
-                        or command["positions_rad"]
-                        != row["input"]["action"]["positions_rad"]
-                    ):
-                        raise JournalError("Invalid command reference")
-                    approved.add(key)
+            _check_request(row, requests)
+            if not row["retry"] and row["outcome"] == "approved":
+                _check_command(row, config, config["first_command_id"] + len(approved))
+                approved.add(row["command_id"])
         elif row["operation"] == "dispatch":
-            if outcome != "unknown_command" and key not in approved:
-                raise JournalError("Dispatch without approval")
-            if outcome == "dispatched":
-                if key in released:
-                    raise JournalError("Duplicate release")
-                released.add(key)
+            _check_dispatch(row, approved, released)
         elif row["operation"] != "revoke":
             raise JournalError("Unknown event")
 
