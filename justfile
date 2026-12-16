@@ -31,6 +31,9 @@ realtime:
 replay path:
     python -m cosi.supervisor.replay "$1"
 
+rescore directory:
+    python -m cosi_experiments.episode "$1"
+
 storage *args:
     cargo build --locked --quiet --release -p cosi-executor
     python -m cosi_experiments.storage_stress "$@"

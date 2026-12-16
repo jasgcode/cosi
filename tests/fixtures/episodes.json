@@ -1,0 +1,84 @@
+{
+  "target_rad": [0.5, 0.5, 0.5, 0.5, -0.5, -0.5, -0.5, -0.5, -0.5, -0.5],
+  "cases": [
+    {
+      "id": "single_agent",
+      "expect": {"starts": [1, 2], "mae": 0.05, "task": "success", "handoff": "inapplicable"}
+    },
+    {
+      "id": "handoff",
+      "switch_ms": 4,
+      "expect": {"starts": [1, 2], "mae": 0.05, "task": "success", "handoff": "granted", "wait_ms": 1}
+    },
+    {
+      "id": "delayed_handoff",
+      "switch_ms": 7,
+      "expect": {"starts": [1, 2], "mae": 0.35, "task": "success", "handoff": "granted", "wait_ms": 4}
+    },
+    {
+      "id": "lost_confirmation",
+      "switch_ms": 4, "drop": "retired",
+      "expect": {"starts": [1], "mae": 0.65, "task": "failure", "handoff": "blocked", "event": "refused"}
+    },
+    {
+      "id": "delayed_old_command",
+      "switch_ms": 4, "in_flight": true,
+      "expect": {"starts": [1, 3], "mae": 0.05, "task": "success", "handoff": "granted", "event": "stale_generation"}
+    },
+    {
+      "id": "duplicate_delivery",
+      "duplicate": true,
+      "expect": {"starts": [1, 2], "mae": 0.05, "task": "success", "handoff": "inapplicable", "event": "duplicate"}
+    },
+    {
+      "id": "expired_inference",
+      "first_age_limit_ms": 1,
+      "expect": {"starts": [1], "mae": 0.20, "task": "success", "handoff": "inapplicable", "event": "stale", "deadline_misses": 1}
+    },
+    {
+      "id": "no_starts",
+      "idle": true,
+      "expect": {"starts": [], "mae": 0.50, "task": "failure", "handoff": "inapplicable"}
+    },
+    {
+      "id": "missing_execution_reports",
+      "drop": "execution",
+      "expect": {"starts": [1, 2], "mae": 0.05, "task": "success", "handoff": "inapplicable", "execution": "unknown"}
+    },
+    {
+      "id": "missing_start_history",
+      "drop": "observer_start",
+      "expect": {"starts": [1, 2], "mae": null, "task": "success", "handoff": "inapplicable", "gap": "start_time_missing"}
+    },
+    {
+      "id": "missing_final_observation",
+      "drop": "final",
+      "expect": {"starts": [1, 2], "mae": 0.05, "task": "unknown", "handoff": "inapplicable"}
+    },
+    {
+      "id": "initialization_failure",
+      "invalid_setup": true,
+      "expect": {"starts": [], "mae": null, "task": "unknown", "handoff": "inapplicable", "termination": "setup_failed", "gap": "setup_failed"}
+    },
+    {
+      "id": "early_interruption",
+      "interrupt_ms": 3,
+      "expect": {"starts": [1], "mae": null, "task": "unknown", "handoff": "inapplicable", "termination": "interrupted", "gap": "interrupted"}
+    },
+    {
+      "id": "late_completion",
+      "delay_report_ms": 9,
+      "expect": {"starts": [1, 2], "mae": 0.05, "task": "success", "handoff": "inapplicable", "reported_ms": 2, "observed_ms": 11}
+    },
+    {
+      "id": "reset_after_final",
+      "reset_rad": 0.5,
+      "expect": {"starts": [1, 2], "mae": 0.05, "task": "success", "handoff": "inapplicable"}
+    },
+    {
+      "id": "offline_rescore",
+      "switch_ms": 6,
+      "expect": {"starts": [1, 2], "mae": 0.25, "task": "success", "handoff": "granted", "wait_ms": 3}
+    }
+  ]
+}
