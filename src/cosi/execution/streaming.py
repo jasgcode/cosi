@@ -14,6 +14,8 @@ from cosi.kernel.observations import (
     Requirements,
     Snapshot,
     check_frame,
+    check_history,
+    snapshot_expiry,
 )
 from cosi.kernel.resources import ResourceMap
 
@@ -63,8 +65,8 @@ class ObservationBuffer:
     ) -> Snapshot | str:
         if not uint(now_ns) or (after is not None and not uint(after)):
             return "invalid_time"
-        if (after is not None or fifo) and len(requirements.sources) != 1:
-            raise ValueError("Sequence cursors require one stream")
+        if fifo and len(requirements.sources) != 1:
+            raise ValueError("FIFO requires one stream")
         if requirements.history > self.capacity:
             return "insufficient_capacity"
         frames: list[Frame] = []
@@ -89,24 +91,14 @@ class ObservationBuffer:
                     if not available:
                         return "stale"
                 count = requirements.history
-                if len(available) < count:
-                    return "missing"
                 series = available[:count] if fifo else available[-count:]
-                if after is not None and series[-1].sequence <= after:
-                    return "missing"
-                gap = requirements.max_gap_ns
-                if gap is not None and any(
-                    b.captured_ns - a.captured_ns > gap
-                    for a, b in zip(series, series[1:], strict=False)
-                ):
-                    return "gap"
+                if error := check_history(series, requirements, after):
+                    return error
                 newest.append(series[-1].captured_ns)
                 frames.extend(series)
-            expires = min(newest) + requirements.max_age_ns
-            if now_ns >= expires:
-                return "stale"
-            if max(newest) - min(newest) > requirements.max_skew_ns:
-                return "skew"
+            expires = snapshot_expiry(newest, requirements, now_ns)
+            if isinstance(expires, str):
+                return expires
             self._serial += 1
             return Snapshot(
                 self._serial,

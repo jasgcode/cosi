@@ -285,3 +285,29 @@ def test_profiler_retaining_local_variables(engine: str, mode: str) -> None:
     finally:
         sys.setprofile(previous)
     assert len(retained) == 4
+
+
+def test_shared_cursor_waits_for_every_source() -> None:
+    from cosi.execution.streaming import ObservationBuffer
+    from cosi.kernel.observations import Snapshot
+
+    both = Requirements(("wrist", "front"), 30, 3)
+    images = CameraBank(MAP, {"wrist": LAYOUT, "front": LAYOUT}, 3, "python", "borrow")
+    scalars = ObservationBuffer(MAP, 3)
+    for frame in (Frame("wrist", 2, 2, 2, 0), Frame("front", 1, 1, 1, 0)):
+        assert images.publish(frame, bytes(8)) == scalars.publish(frame) == "accepted"
+    assert (
+        images.select("A", both, 2, after=1)
+        == scalars.select("A", both, 2, after=1)
+        == "missing"
+    )
+    frame = Frame("front", 2, 3, 3, 0)
+    assert images.publish(frame, bytes(8)) == scalars.publish(frame) == "accepted"
+    pair = images.select("A", both, 3, after=1)
+    snapshot = scalars.select("A", both, 3, after=1)
+    assert isinstance(snapshot, Snapshot) and not isinstance(pair, str)
+    assert tuple(image.frame for image in pair) == snapshot.frames
+    for image in pair:
+        image.pixels.release()
+    with pytest.raises(ValueError, match="FIFO"):
+        scalars.select("A", both, 3, fifo=True)

@@ -92,6 +92,32 @@ def check_frame(frame: Frame) -> str | None:
     return None
 
 
+def check_history(
+    series: list[Frame], req: Requirements, after: int | None
+) -> str | None:
+    if len(series) < req.history or (
+        after is not None and series[-1].sequence <= after
+    ):
+        return "missing"
+    gap = req.max_gap_ns
+    if gap is not None and any(
+        b.captured_ns - a.captured_ns > gap
+        for a, b in zip(series, series[1:], strict=False)
+    ):
+        return "gap"
+    return None
+
+
+def snapshot_expiry(newest: list[int], req: Requirements, now_ns: int) -> int | str:
+    earliest = min(newest)
+    expires = earliest + req.max_age_ns
+    if now_ns >= expires:
+        return "stale"
+    if max(newest) - earliest > req.max_skew_ns:
+        return "skew"
+    return expires
+
+
 def prepare(
     cell: Cell, snapshot: Snapshot, space: JointSpace, job_id: int
 ) -> Job | str:

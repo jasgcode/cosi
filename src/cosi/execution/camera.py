@@ -10,7 +10,13 @@ from typing import Any
 from weakref import WeakValueDictionary
 
 from cosi.kernel.authorization import uint
-from cosi.kernel.observations import Frame, Requirements, check_frame
+from cosi.kernel.observations import (
+    Frame,
+    Requirements,
+    check_frame,
+    check_history,
+    snapshot_expiry,
+)
 from cosi.kernel.resources import ResourceMap
 
 MAX_BYTES = 64 * 1024 * 1024
@@ -293,22 +299,13 @@ class CameraBank:
                 series = [
                     t for t in self._history[source] if t.frame.received_ns <= now_ns
                 ][-req.history :]
-                if len(series) < req.history or (
-                    after is not None and series[-1].frame.sequence <= after
-                ):
-                    return "missing"
-                gap = req.max_gap_ns
-                if gap is not None and any(
-                    b.frame.captured_ns - a.frame.captured_ns > gap
-                    for a, b in zip(series, series[1:], strict=False)
-                ):
-                    return "gap"
+                if error := check_history([t.frame for t in series], req, after):
+                    return error
                 selected.extend(series)
                 times.append(series[-1].frame.captured_ns)
-            if now_ns - min(times) >= req.max_age_ns:
-                return "stale"
-            if max(times) - min(times) > req.max_skew_ns:
-                return "skew"
+            expires = snapshot_expiry(times, req, now_ns)
+            if isinstance(expires, str):
+                return expires
             grant = _Grant(len(selected), self._lock)
             self._readers[actor] = grant
             pins = [self._pools[t.ref.source].pin(t.ref.slot) for t in selected]

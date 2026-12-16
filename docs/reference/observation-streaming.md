@@ -8,6 +8,8 @@ capture → bounded buffer → snapshot → one inference job → proposal
 controller ← Python or Rust executor ← dispatch ← authorization
 ```
 
+Use a shared `after` cursor only for sources with a common sequence counter. Both scalar and camera selection wait until each source's newest frame exceeds the cursor. They check gaps within each requested history, then age and skew across sources. FIFO selection requires one scalar stream. For independently numbered sources omit the shared cursor.
+
 ## Follow a frame
 
 1. A trusted local producer publishes an immutable scalar frame to a declared observation interface. Sequence numbers increase per source. Capture and receipt use one monotonic clock. Regressions, conflicting repeats and capture after receipt are rejected.
