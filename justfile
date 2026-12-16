@@ -31,6 +31,10 @@ realtime:
 replay path:
     python -m cosi.supervisor.replay "$1"
 
+storage *args:
+    cargo build --locked --quiet --release -p cosi-executor
+    python -m cosi_experiments.storage_stress "$@"
+
 durable *args:
     cargo build --locked --quiet --release -p cosi-executor
     python -m cosi_experiments.durable "$@"

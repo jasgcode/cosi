@@ -32,6 +32,51 @@ Count on-time completions against **all scheduled attempts**, including skipped 
 
 These mock clocks establish no physical stopping bound. No performance threshold gates CI.
 
+### Storage load
+
+Run on Linux from the repository root. Start with a short smoke test, then repeat a condition long enough to see whether missed commands cluster. Each line of JSON describes a separate trial. The driver prints results after stopping the load and checking the history.
+
+```sh
+pixi run --locked just storage --count 100 --load competing-commit
+pixi run --locked just storage --matrix --count 1000 --backend python --mode memory grouped --repeats 3
+pixi run --locked just storage --matrix --load sequential-read competing-commit --intensity light moderate heavy --count 300
+pixi run --locked just storage --load competing-commit --offset-us 0 5000 --count 300 --repeats 2 --samples
+pixi run --locked just storage --load competing-commit --mode grouped --count 10000 --samples
+```
+
+[The runner](../../src/cosi_experiments/storage_stress.py) defaults to both executors, 100 Hz, 1,000 commands, grouped evidence and no competing I/O. `--matrix` includes all three journal modes and all six conditions. Explicit lists narrow those dimensions. Pass `--repeats 2` to repeat in reverse order. Each trial has its own temporary directory under `target/`. The worker and journal use separate files on that filesystem. This measures shared storage contention. Locking the supervisor database is a [different test](../../tests/contracts/test_journal.py).
+
+| Load | Light | Moderate | Heavy | Method |
+| --- | ---: | ---: | ---: | --- |
+| `idle` | — | — | — | No extra worker. Other applications may still use the disk. |
+| `sequential-write` | 10 MB/s | 100 MB/s | 300 MB/s | 1 MiB blocks in a 64 MiB ring, data sync every 16 writes. |
+| `sequential-read` | 25 MB/s | 250 MB/s | 750 MB/s | Prewrite and sync 64 MiB. Request eviction of that file on each wrap. |
+| `random-write` | 100 IOPS | 1,000 IOPS | 5,000 IOPS | Seeded 4 KiB writes within 64 MiB, data sync every 256 writes. |
+| `competing-commit` | 10 Hz | 50 Hz | 100 Hz | Update one counter in a separate SQLite WAL database with full synchronization. |
+| `burst` | 8 MiB | 64 MiB | 256 MiB | One write and data sync per second. Use several seconds of trial time. |
+
+The [worker](../../src/cosi_experiments/storage_load.py) signals readiness after the first operation and remains active through retirement. The operation count includes that first operation. Worker throughput covers the worker's measured interval, which can be longer than the scheduled trial. Compare `load_metrics.ops_s` to `target_ops_s`. For MB/s divide `bytes` by elapsed seconds and one million. Linux process `read_bytes` and `write_bytes` can differ from requested bytes due to buffering. Device counters and system I/O pressure, when available, include unrelated activity. Neither proves why any single command stalled.
+
+The CLI caps each trial at 100,000 commands and 30 scheduled minutes. The worker has a separate timeout and exits on pipe closure. Failure or timeout invalidates the trial. The worker reuses space, but total I/O grows with duration. Keep raw traces local.
+
+#### Reading the measurements
+
+The [timing probes](../../src/cosi_experiments/timing.py) run only in experiments. For approved durable proposals, `phases` reports elapsed and supervisor-thread CPU time in microseconds. The adjacent intervals add up per proposal. Percentiles from different intervals cannot be added.
+
+1. Decision covers submission entry through the kernel result.
+2. Encoding includes event construction, converting the input and serializing JSON.
+3. Transaction covers opening SQLite's transaction and inserting rows up to the commit call.
+4. Commit measures the call to SQLite including any waiting or checkpoint work.
+5. Publication covers returning from the write and updating the live supervisor through the reply.
+
+Submission covers all five. `submit_us` also counts refused requests. In-memory trials measure the whole submission and dispatch. Dispatch includes synchronous suppression writes when required. `remaining_budget_ns` in the per-command samples deducts the hold from the freshness window at submission return. A negative value means the hold no longer fits. Thread CPU time excludes waits. A long wall time alone cannot distinguish disk service from scheduling delays.
+
+`--samples` includes one record per scheduled slot, in nanoseconds. Group percentiles from those records across trials. Count every non-completion toward `max_consecutive_misses`, including missed periods and unresolved commands. `max_start_gap_us` measures adjacent observed starts only and is null with fewer than two. It omits leading and trailing gaps. Scheduled revocation through installation includes time spent waiting for the session thread.
+
+To test sensitivity to periodic interference, pass `--offset-us 0 5000`. This adds either zero or five milliseconds to the usual 5 ms wait after worker readiness. Both trials start their freshness clocks at their own scheduled observations. It does not synchronize the two processes. Compare even and odd slot indices when the competing writer runs at half the command rate.
+
+Run `pixi run --locked just test tests/realtime/test_storage.py` for the [16 fixtures and offset regression](../../tests/realtime/test_storage.py). Timing thresholds stay outside CI.
+
 ## Run a load sweep
 
 Run from the repository root. Each command compares the Python process with a release build of the Rust process. The [driver](../../src/cosi_experiments/stress.py) prints one JSON object per run. It alternates executor order and uses a fresh process for each run.
