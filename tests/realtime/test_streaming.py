@@ -25,7 +25,7 @@ from cosi.kernel.observations import (
 )
 from cosi.kernel.resources import Cell, Interface, ResourceMap
 from cosi.kernel.step import Owned
-from cosi_experiments.shared import MS, SPACE
+from cosi_perf.shared import MS, SPACE
 
 CASES = json.loads(
     (Path(__file__).parents[1] / "fixtures/observations.json").read_text()

@@ -14,13 +14,16 @@ yaml = ["PyYAML>=6,<7"]
 [project.scripts]
 cosi = "cosi.experiments.cli:main"
 
+[tool.hatch.build]
+dev-mode-dirs = ["src", "performance"]
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/cosi"]
 
 [tool.ruff]
 target-version = "py314"
 line-length = 88
-src = ["src"]
+src = ["src", "performance"]
 
 [tool.ruff.lint]
 select = [

@@ -4,7 +4,7 @@ from unittest.mock import Mock
 import pytest
 
 from cosi.execution.simulation import Simulation
-from cosi_experiments.async_stress import evidence, trials
+from cosi_perf.async_stress import evidence, trials
 
 EXPECTED_CONFIGS = {
     ("python", False),

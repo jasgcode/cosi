@@ -14,10 +14,10 @@ from cosi.supervisor import GroupedEvidence, Journal, read_journal
 from cosi.supervisor.records import Event
 from cosi.supervisor.replay import replay
 from cosi.supervisor.session import Client
-from cosi_experiments.shared import MS, SECOND, SPACE, stats, wait_until
-from cosi_experiments.storage_load import Load
-from cosi_experiments.stream_setup import CELL, LIMITS, SESSION, target
-from cosi_experiments.timing import (
+from cosi_perf.shared import MS, SECOND, SPACE, stats, wait_until
+from cosi_perf.storage_load import Load
+from cosi_perf.stream_setup import CELL, LIMITS, SESSION, target
+from cosi_perf.timing import (
     Stamp,
     TrialSupervisor,
     breakdown,

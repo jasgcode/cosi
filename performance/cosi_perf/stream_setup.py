@@ -2,7 +2,7 @@ from cosi.execution.protocol import open_session
 from cosi.kernel.authorization import ExecutionLimits
 from cosi.kernel.resources import Cell, Interface, ResourceMap
 from cosi.kernel.step import Owned
-from cosi_experiments.shared import MS, SPACE
+from cosi_perf.shared import MS, SPACE
 
 CELL = Cell(
     ResourceMap(

@@ -5,8 +5,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from cosi.execution.client import Message
-from cosi_experiments.durable import trial
-from cosi_experiments.storage_load import INTENSITIES, LOADS, Load, LoadError
+from cosi_perf.durable import trial
+from cosi_perf.storage_load import INTENSITIES, LOADS, Load, LoadError
 
 MODES = ("memory", "strict", "grouped")
 

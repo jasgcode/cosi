@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from cosi_experiments.profile_replay import check_replies, workload
+from cosi_perf.profile_replay import check_replies, workload
 
 
 def test_profile_trace(tmp_path: Path) -> None:

@@ -195,7 +195,7 @@ def test_concurrent_reader(engine: str, mode: str) -> None:
 
 
 def test_replay(engine: str, mode: str) -> None:
-    from cosi_experiments.camera_stress import replay
+    from cosi_perf.camera_stress import replay
 
     row = replay(engine, mode, "pair", 8, True)
     assert row["verified"] == 16
@@ -211,7 +211,7 @@ def test_cancellation_keeps_pixels_until_callback_returns(
     from cosi.execution.streaming import InferenceWorker
     from cosi.kernel.actions import JointTarget
     from cosi.kernel.observations import Job, Snapshot
-    from cosi_experiments.shared import MS, SPACE
+    from cosi_perf.shared import MS, SPACE
 
     bank = CameraBank(MAP, {"wrist": LAYOUT}, 2, engine, mode)
     frame = Frame("wrist", 1, 1, 1, 0)

@@ -10,8 +10,8 @@ from cosi.execution.client import Message
 from cosi.execution.protocol import encode
 from cosi.kernel.actions import JointTarget
 from cosi.kernel.authorization import AuthorizedCommand, authorize
-from cosi_experiments.shared import MS, SPACE
-from cosi_experiments.stream_setup import CELL, LIMITS, SESSION, target
+from cosi_perf.shared import MS, SPACE
+from cosi_perf.stream_setup import CELL, LIMITS, SESSION, target
 
 COMMANDS = 19_999
 

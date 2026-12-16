@@ -6,10 +6,10 @@ import pytest
 
 from cosi.supervisor import read_journal
 from cosi.supervisor.replay import replay
-from cosi_experiments.durable import trial
-from cosi_experiments.storage_load import MIB, Load, LoadError, profile
-from cosi_experiments.storage_stress import measure
-from cosi_experiments.timing import breakdown, streak
+from cosi_perf.durable import trial
+from cosi_perf.storage_load import MIB, Load, LoadError, profile
+from cosi_perf.storage_stress import measure
+from cosi_perf.timing import breakdown, streak
 
 
 def test_idle_creates_no_worker(tmp_path: Path) -> None:

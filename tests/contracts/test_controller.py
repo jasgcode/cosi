@@ -6,7 +6,7 @@ from cosi.execution.controller import Controller, Options
 from cosi.execution.pack import Config, Message
 from cosi.execution.protocol import open_session
 from cosi.kernel.authorization import ExecutionLimits
-from cosi_experiments.shared import SPACE
+from cosi_perf.shared import SPACE
 
 
 def bound(timeout: int = 0) -> Controller:

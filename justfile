@@ -3,16 +3,16 @@ set positional-arguments
 check: lint types boundaries rust (test "--hypothesis-profile=ci") model controls
 
 format:
-    ruff check --select I --fix src tests
-    ruff format src tests
+    ruff check --select I --fix src performance tests
+    ruff format src performance tests
     cargo fmt --all
 
 lint:
-    ruff format --check src tests
-    ruff check src tests
+    ruff format --check src performance tests
+    ruff check src performance tests
 
 types:
-    ty check --error-on-warning src tests
+    ty check --error-on-warning src performance tests
 
 boundaries:
     tach check --exact
@@ -32,35 +32,35 @@ replay path:
     python -m cosi.supervisor.replay "$1"
 
 rescore directory:
-    python -m cosi_experiments.episode "$1"
+    python src/cosi/experiments/episode.py "$1"
 
 storage *args:
     cargo build --locked --quiet --release -p cosi-executor
-    python -m cosi_experiments.storage_stress "$@"
+    python -m cosi_perf.storage_stress "$@"
 
 durable *args:
     cargo build --locked --quiet --release -p cosi-executor
-    python -m cosi_experiments.durable "$@"
+    python -m cosi_perf.durable "$@"
 
 stress *args:
     cargo build --locked --quiet --release -p cosi-executor
-    python -m cosi_experiments.stress "$@"
+    python -m cosi_perf.stress "$@"
 
 stream *args:
     cargo build --locked --quiet --release -p cosi-executor
-    python -m cosi_experiments.stream_stress "$@"
+    python -m cosi_perf.stream_stress "$@"
 
 async-ipc *args:
     cargo build --locked --quiet --release -p cosi-executor
-    python -m cosi_experiments.async_stress "$@"
+    python -m cosi_perf.async_stress "$@"
 
 controller *args:
     cargo build --locked --quiet --release -p cosi-executor
-    python -m cosi_experiments.controller_stress "$@"
+    python -m cosi_perf.controller_stress "$@"
 
 watchdog *args:
     cargo build --locked --quiet --release -p cosi-executor
-    python -m cosi_experiments.watchdog_stress "$@"
+    python -m cosi_perf.watchdog_stress "$@"
 
 full-matrix *args:
     COSI_FULL_MATRIX=1 python -m pytest -q "$@"
@@ -98,13 +98,13 @@ controls: verify-tlx
 profile:
     @test "${PIXI_ENVIRONMENT_NAME:-}" = profile || { echo 'Run pixi run --locked -e profile just profile' >&2; exit 1; }
     cargo build --locked --quiet --release -p cosi-executor
-    python -m cosi_experiments.profile_replay
+    python -m cosi_perf.profile_replay
 
 camera *args:
     cargo build --locked --quiet --release -p cosi-camera
-    python -m cosi_experiments.camera_stress "$@"
+    python -m cosi_perf.camera_stress "$@"
 
 camera-profile:
     @test "${PIXI_ENVIRONMENT_NAME:-}" = profile || { echo 'Run pixi run --locked -e profile just camera-profile' >&2; exit 1; }
     cargo build --locked --quiet --release -p cosi-camera
-    python -m cosi_experiments.camera_profile
+    python -m cosi_perf.camera_profile

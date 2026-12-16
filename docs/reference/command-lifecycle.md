@@ -135,7 +135,7 @@ with TemporaryDirectory() as directory:
         assert read_journal(path).status("A", "move").dispatch == "expired"
 ```
 
-This uses the same setup as the example above. See [the live comparison](../../src/cosi_experiments/durable.py) for the single-writer loop.
+This uses the same setup as the example above. See [the live comparison](../../performance/cosi_perf/durable.py) for the single-writer loop.
 
 - **What can wait?** One dispatch and its matching `received` report, or one `expired` or `insufficient_time` suppression. At most two serialized rows for one command wait in memory. Later evidence never extends the first row's deadline.
 - **What commits?** The next synchronous event writes pending rows first in the same transaction. Approvals, grants, revocations, retirement, faults and terminal reports remain synchronous. Explicit flush, another dispatch check and clean close also drain pending evidence. The supervisor still rechecks time and authority after approval commits.

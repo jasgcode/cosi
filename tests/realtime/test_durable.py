@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from cosi_experiments.durable import trial
+from cosi_perf.durable import trial
 
 
 @pytest.mark.parametrize("mode", ["memory", "strict", "grouped"])

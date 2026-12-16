@@ -6,8 +6,8 @@ from pathlib import Path
 from time import monotonic_ns, process_time_ns, sleep
 
 from cosi.execution.client import Exchange, Message
-from cosi_experiments.shared import MS, pulse, stats, submit, worker
-from cosi_experiments.shared import WATCHDOG_LIMITS as LIMITS
+from cosi_perf.shared import MS, pulse, stats, submit, worker
+from cosi_perf.shared import WATCHDOG_LIMITS as LIMITS
 
 
 def healthy(

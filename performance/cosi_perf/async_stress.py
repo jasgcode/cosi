@@ -9,9 +9,9 @@ from cosi.execution.client import Message
 from cosi.execution.protocol import open_session
 from cosi.execution.simulation import Simulation, freeze, simulation
 from cosi.kernel.authorization import ExecutionLimits
-from cosi_experiments.shared import MS, SPACE, pulse, submit, usage, wait_until
-from cosi_experiments.shared import WATCHDOG_LIMITS as LIMITS
-from cosi_experiments.stress import check_finish, measure
+from cosi_perf.shared import MS, SPACE, pulse, submit, usage, wait_until
+from cosi_perf.shared import WATCHDOG_LIMITS as LIMITS
+from cosi_perf.stress import check_finish, measure
 
 CONFIGS: tuple[tuple[str, bool], ...] = (
     ("python", False),

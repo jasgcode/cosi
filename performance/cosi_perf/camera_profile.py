@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 from tempfile import mkdtemp
 
-from cosi_experiments.camera_stress import CONFIGS
+from cosi_perf.camera_stress import CONFIGS
 
 PAIRS = 512
 
@@ -18,11 +18,11 @@ def main() -> None:
     for engine, mode in CONFIGS:
         name = f"{engine}-{mode}"
         args = ["--worker", engine, mode, "--scene", "pair", "--count", str(PAIRS)]
-        script = "src/cosi_experiments/camera_stress.py"
+        module = ["-m", "cosi_perf.camera_stress"]
         cpu = directory / f"{name}.json"
         calls = directory / f"{name}.out"
         runs = {
-            "baseline": [sys.executable, script, *args],
+            "baseline": [sys.executable, *module, *args],
             "scalene": [
                 "scalene",
                 "run",
@@ -31,7 +31,7 @@ def main() -> None:
                 "0.001",
                 "-o",
                 str(cpu),
-                script,
+                *module,
                 "---",
                 *args,
             ],
@@ -44,7 +44,7 @@ def main() -> None:
                 "--toggle-collect=*cosi_camera*::__pymethod_*",
                 f"--callgrind-out-file={calls}",
                 sys.executable,
-                script,
+                *module,
                 *args,
             ]
         for label, command in runs.items():

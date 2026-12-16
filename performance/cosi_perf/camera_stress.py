@@ -29,8 +29,8 @@ from cosi.kernel.observations import (
 )
 from cosi.kernel.resources import Cell, Interface, ResourceMap
 from cosi.kernel.step import Owned
-from cosi_experiments.shared import MS, SECOND, SPACE, stats
-from cosi_experiments.stream_setup import LIMITS, SESSION
+from cosi_perf.shared import MS, SECOND, SPACE, stats
+from cosi_perf.stream_setup import LIMITS, SESSION
 
 type Images = tuple[Image, ...]
 CONFIGS = list(product(("python", "rust"), ("copy", "borrow")))
@@ -334,7 +334,7 @@ def main() -> None:
             cmd = [
                 sys.executable,
                 "-m",
-                "cosi_experiments.camera_stress",
+                "cosi_perf.camera_stress",
                 "--worker",
                 engine,
                 mode,

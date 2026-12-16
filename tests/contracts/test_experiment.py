@@ -78,8 +78,8 @@ def test_missing_attempts(name: str, tmp_path: Path) -> None:
     from cosi.experiments.episode import EpisodeRecorder
     from cosi.kernel.resources import Cell, ResourceMap
     from cosi.supervisor import Journal, Supervisor
-    from cosi_experiments.shared import SPACE
-    from cosi_experiments.stream_setup import CELL, LIMITS
+    from cosi_perf.shared import SPACE
+    from cosi_perf.stream_setup import CELL, LIMITS
 
     root = tmp_path / "run"
     exp = plan(root, {})

@@ -7,7 +7,7 @@ from cosi.kernel.resources import Cell
 from cosi.supervisor import Supervisor
 from cosi.supervisor.records import Reply
 from cosi.supervisor.session import RequestInput
-from cosi_experiments.shared import stats
+from cosi_perf.shared import stats
 
 type Stamp = tuple[int, int]
 PHASES = ("decision", "encoding", "transaction", "commit", "publication")

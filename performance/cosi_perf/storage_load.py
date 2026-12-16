@@ -190,7 +190,7 @@ class Load:
             [
                 sys.executable,
                 "-m",
-                "cosi_experiments.storage_load",
+                "cosi_perf.storage_load",
                 str(self.folder),
                 self.name,
                 self.intensity,

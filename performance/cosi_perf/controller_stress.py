@@ -8,9 +8,9 @@ from cosi.execution.client import Message
 from cosi.execution.protocol import open_session
 from cosi.execution.simulation import Simulation, freeze, simulation
 from cosi.kernel.authorization import ExecutionLimits
-from cosi_experiments.shared import MS, SPACE, pulse, submit, usage, worker
-from cosi_experiments.shared import WATCHDOG_LIMITS as LIMITS
-from cosi_experiments.stress import measure
+from cosi_perf.shared import MS, SPACE, pulse, submit, usage, worker
+from cosi_perf.shared import WATCHDOG_LIMITS as LIMITS
+from cosi_perf.stress import measure
 
 
 def suspended(

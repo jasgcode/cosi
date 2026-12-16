@@ -42,6 +42,8 @@ The expected difference is −0.09375 radians across two matched scenarios. This
 
 Read the [architecture](docs/architecture.md) and [command lifecycle](docs/reference/command-lifecycle.md) for the design. Walk through the [first handoff](docs/implementation-decision-tree.md#start-with-the-handoff) and [resource identity](docs/implementation-decision-tree.md#resource-identity), or see [what comes next](docs/implementation-decision-tree.md#build-the-first-shared-robot-trial). See [Contributing](CONTRIBUTING.md) for the review workflow.
 
+The installable Python package lives in [src/cosi/](src/cosi/). Use [cosi.experiments](src/cosi/experiments/) for research runs. The [performance/](performance/) directory holds development-only stress tests, timing probes and profiling tools.
+
 ## Check the handoff
 
 Use Pixi and [TLX v0.3.0](https://github.com/tlaplus-x/tlx/releases/tag/v0.3.0) on Linux x86-64. Put the TLX executable on your PATH. The release archive is `tlx-x86_64-unknown-linux-gnu-v0.3.0.tar.gz`. Its SHA-256 is `02f8158864a0c9dd3796ba0d02ffbd37e46a3853830409ca76bb25212140c534`. The recipes verify the extracted binary separately. Install stable Rust with Cargo, Clippy and rustfmt for the full suite. TLX runs without a JVM.

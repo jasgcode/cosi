@@ -18,7 +18,7 @@ The [integration tests](../../tests/realtime/test_mock.py) delay a command by 11
 
 Run `pixi run --locked just durable --hz 100 --count 120 --repeats 2`. Repeat at 25, 50, 200 and 500 Hz. Each pass runs memory, strict SQLite and [grouped evidence](../reference/command-lifecycle.md#grouped-evidence) on Python and release Rust. The second pass reverses the order. Temporary databases live under `target/` on the repository filesystem.
 
-The [driver](../../src/cosi_experiments/durable.py) submits a synthetic scalar observation with 8 ms from scheduled capture, a 1 ms hold and no inference delay. Both SQLite modes commit approval before release with WAL and full synchronization. Grouped mode sets the idle flush delay to one scheduling period. At low rates that choice can leave evidence in memory for longer. Each durable history must close cleanly and match offline replay.
+The [driver](../../performance/cosi_perf/durable.py) submits a synthetic scalar observation with 8 ms from scheduled capture, a 1 ms hold and no inference delay. Both SQLite modes commit approval before release with WAL and full synchronization. Grouped mode sets the idle flush delay to one scheduling period. At low rates that choice can leave evidence in memory for longer. Each durable history must close cleanly and match offline replay.
 
 Count on-time completions against **all scheduled attempts**, including skipped periods. Only the scorer inspects mock starts and completions. No privileged observation feeds back into supervisor decisions.
 
@@ -44,7 +44,7 @@ pixi run --locked just storage --load competing-commit --offset-us 0 5000 --coun
 pixi run --locked just storage --load competing-commit --mode grouped --count 10000 --samples
 ```
 
-[The runner](../../src/cosi_experiments/storage_stress.py) defaults to both executors, 100 Hz, 1,000 commands, grouped evidence and no competing I/O. `--matrix` includes all three journal modes and all six conditions. Explicit lists narrow those dimensions. Pass `--repeats 2` to repeat in reverse order. Each trial has its own temporary directory under `target/`. The worker and journal use separate files on that filesystem. This measures shared storage contention. Locking the supervisor database is a [different test](../../tests/contracts/test_journal.py).
+[The runner](../../performance/cosi_perf/storage_stress.py) defaults to both executors, 100 Hz, 1,000 commands, grouped evidence and no competing I/O. `--matrix` includes all three journal modes and all six conditions. Explicit lists narrow those dimensions. Pass `--repeats 2` to repeat in reverse order. Each trial has its own temporary directory under `target/`. The worker and journal use separate files on that filesystem. This measures shared storage contention. Locking the supervisor database is a [different test](../../tests/contracts/test_journal.py).
 
 | Load | Light | Moderate | Heavy | Method |
 | --- | ---: | ---: | ---: | --- |
@@ -55,13 +55,13 @@ pixi run --locked just storage --load competing-commit --mode grouped --count 10
 | `competing-commit` | 10 Hz | 50 Hz | 100 Hz | Update one counter in a separate SQLite WAL database with full synchronization. |
 | `burst` | 8 MiB | 64 MiB | 256 MiB | One write and data sync per second. Use several seconds of trial time. |
 
-The [worker](../../src/cosi_experiments/storage_load.py) signals readiness after the first operation and remains active through retirement. The operation count includes that first operation. Worker throughput covers the worker's measured interval, which can be longer than the scheduled trial. Compare `load_metrics.ops_s` to `target_ops_s`. For MB/s divide `bytes` by elapsed seconds and one million. Linux process `read_bytes` and `write_bytes` can differ from requested bytes due to buffering. Device counters and system I/O pressure, when available, include unrelated activity. Neither proves why any single command stalled.
+The [worker](../../performance/cosi_perf/storage_load.py) signals readiness after the first operation and remains active through retirement. The operation count includes that first operation. Worker throughput covers the worker's measured interval, which can be longer than the scheduled trial. Compare `load_metrics.ops_s` to `target_ops_s`. For MB/s divide `bytes` by elapsed seconds and one million. Linux process `read_bytes` and `write_bytes` can differ from requested bytes due to buffering. Device counters and system I/O pressure, when available, include unrelated activity. Neither proves why any single command stalled.
 
 The CLI caps each trial at 100,000 commands and 30 scheduled minutes. The worker has a separate timeout and exits on pipe closure. Failure or timeout invalidates the trial. The worker reuses space, but total I/O grows with duration. Keep raw traces local.
 
 #### Reading the measurements
 
-The [timing probes](../../src/cosi_experiments/timing.py) run only in experiments. For approved durable proposals, `phases` reports elapsed and supervisor-thread CPU time in microseconds. The adjacent intervals add up per proposal. Percentiles from different intervals cannot be added.
+The [timing probes](../../performance/cosi_perf/timing.py) run only in experiments. For approved durable proposals, `phases` reports elapsed and supervisor-thread CPU time in microseconds. The adjacent intervals add up per proposal. Percentiles from different intervals cannot be added.
 
 1. Decision covers submission entry through the kernel result.
 2. Encoding includes event construction, converting the input and serializing JSON.
@@ -79,7 +79,7 @@ Run `pixi run --locked just test tests/realtime/test_storage.py` for the [16 fix
 
 ## Run a load sweep
 
-Run from the repository root. Each command compares the Python process with a release build of the Rust process. The [driver](../../src/cosi_experiments/stress.py) prints one JSON object per run. It alternates executor order and uses a fresh process for each run.
+Run from the repository root. Each command compares the Python process with a release build of the Rust process. The [driver](../../performance/cosi_perf/stress.py) prints one JSON object per run. It alternates executor order and uses a fresh process for each run.
 
 ```sh
 pixi run --locked just stress --rates 1000 5000 10000 15000 20000 --ms 600 --repeats 4
@@ -112,7 +112,7 @@ Schedule arrivals independently of completion. Compare timestamps only on a comm
 
 ## Test supervisor loss
 
-The [watchdog driver](../../src/cosi_experiments/watchdog_stress.py) uses separate processes and a shared monotonic clock. The experiment defaults to a 6 ms watchdog, 2 ms healthy cadence and 1 ms simulated stop. Production settings remain open.
+The [watchdog driver](../../performance/cosi_perf/watchdog_stress.py) uses separate processes and a shared monotonic clock. The experiment defaults to a 6 ms watchdog, 2 ms healthy cadence and 1 ms simulated stop. Production settings remain open.
 
 ```sh
 pixi run --locked just watchdog --mode healthy --timeout-ms 0
@@ -132,7 +132,7 @@ Repeat with `--cpus SUPERVISOR EXECUTOR` and add competing work on each CPU sepa
 
 ## Freeze the executor
 
-The [driver](../../src/cosi_experiments/controller_stress.py) pairs both executors with the same [independent Python controller](../reference/command-lifecycle.md#independent-controller). Each trial launches fresh processes. The launcher suspends only its own child and waits for suspension before timing the pause.
+The [driver](../../performance/cosi_perf/controller_stress.py) pairs both executors with the same [independent Python controller](../reference/command-lifecycle.md#independent-controller). Each trial launches fresh processes. The launcher suspends only its own child and waits for suspension before timing the pause.
 
 ```sh
 pixi run --locked just controller --mode freeze --repeats 5
@@ -168,7 +168,7 @@ See the [session rules](../reference/command-lifecycle.md#controller-transport) 
 
 ## Test the IPC worker
 
-The [driver](../../src/cosi_experiments/async_stress.py) runs Python and release Rust with synchronous IPC and the [optional worker](../reference/command-lifecycle.md#asynchronous-controller-worker). All four use a persistent stream and the same Python controller. The default four repeats rotate each configuration through every position per case. Each line is one JSON result.
+The [driver](../../performance/cosi_perf/async_stress.py) runs Python and release Rust with synchronous IPC and the [optional worker](../reference/command-lifecycle.md#asynchronous-controller-worker). All four use a persistent stream and the same Python controller. The default four repeats rotate each configuration through every position per case. Each line is one JSON result.
 
 ```sh
 pixi run --locked just async-ipc --mode heartbeat

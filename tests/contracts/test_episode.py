@@ -6,20 +6,20 @@ import pytest
 
 from cosi.execution.client import Exchange, Message, executor
 from cosi.execution.protocol import open_session
+from cosi.experiments.episode import (
+    EpisodeDefinition,
+    EpisodeRecorder,
+    read_episode,
+    score,
+)
 from cosi.kernel.actions import JointTarget
 from cosi.kernel.observations import Frame, Job, Proposal, Snapshot, prepare
 from cosi.kernel.resources import Cell, ResourceMap
 from cosi.kernel.step import Owned
 from cosi.supervisor import Journal, Supervisor
 from cosi.supervisor.replay import replay
-from cosi_experiments.episode import (
-    EpisodeDefinition,
-    EpisodeRecorder,
-    read_episode,
-    score,
-)
-from cosi_experiments.shared import MS, SPACE
-from cosi_experiments.stream_setup import CELL, LIMITS
+from cosi_perf.shared import MS, SPACE
+from cosi_perf.stream_setup import CELL, LIMITS
 
 FIXTURES = json.loads(
     (Path(__file__).parents[1] / "fixtures/episodes.json").read_text()

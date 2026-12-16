@@ -29,11 +29,13 @@ The choice of `>=` belongs in a boundary test. Formatting cannot decide when per
 | --- | --- |
 | `just lint` | Formatting drift, unsorted or unused imports, common mistakes such as mutable defaults, outdated Python syntax and unused suppressions. Selected annotation rules cover regular parameters and public and private function returns. |
 | Kernel lint rule `TID251` | Direct use of selected clocks, random values, SQLite or sockets under `src/cosi/kernel/`. Pass recorded inputs from the shell. Review other side effects separately. |
-| `just types` | ty errors and warnings in `src` and `tests`. For example, a string passed to an integer parameter fails. External data still needs runtime validation. |
+| `just types` | ty errors and warnings in `src`, `performance` and `tests`. For example, a string passed to an integer parameter fails. External data still needs runtime validation. |
 
 ### Execution boundary
 
-Run `pixi run --locked just boundaries`. [Tach](tach.toml) permits execution code to import the kernel. The [supervisor](src/cosi/supervisor/session.py) can import both execution and kernel modules. Neither can import the supervisor. The kernel cannot import the client or pack. The installed `cosi.experiments` module owns the public study, episode and scoring interfaces. Benchmarks and profilers live in `src/cosi_experiments`, a sibling of the shipped `cosi` package. Tach keeps runtime imports independent of the experiment drivers. Shared test setup lives in [shared.py](src/cosi_experiments/shared.py). Include type-only imports and remove unused permissions.
+Run `pixi run --locked just boundaries`. [Tach](tach.toml) permits execution code to import the kernel. The [supervisor](src/cosi/supervisor/session.py) can import both execution and kernel modules. Neither can import the supervisor. The kernel cannot import the client or pack. The installed `cosi.experiments` module owns the public study, episode and scoring interfaces. Include type-only imports and remove unused permissions.
+
+Tach checks two source roots. The editable install exposes [cosi_perf](performance/cosi_perf/) from `performance/` for stress tests, timing probes and profiling. It can import the kernel, execution and supervisor modules. Tach rejects imports from `src/cosi/` into `cosi_perf`. Only `cosi` ships in the wheel. Run the performance recipes from the repository root. Shared test setup lives in [shared.py](performance/cosi_perf/shared.py).
 
 Run `pixi run --locked just execution` with stable Rust installed. pytest builds the Rust executable with the locked Cargo dependencies and starts a fresh pair of processes per scenario. Add a shared trace in [execution.json](tests/fixtures/execution.json) for a new lifecycle rule or [bounds.json](tests/fixtures/bounds.json) for an execution limit. Each bounds step contains the clock in nanoseconds, operation, command overrides and expected event. Assert the expected replies and actual starts independently of agreement between languages. Run `pixi run --locked just rust` for rustfmt, Clippy and Rust unit tests. Review [Cargo.lock](Cargo.lock) with any crate dependency change.
 
@@ -68,7 +70,7 @@ pixi run --locked just stream --live --rates 60 --costs 100
 pixi run --locked -e profile just profile
 ```
 
-The second command installs the locked profiling tools on demand and builds the Rust executor in release mode. The [replay](src/cosi_experiments/profile_replay.py) generates one session and 19,999 commands with a 1 ms hold on a scripted clock. It feeds the same request file to the Python and Rust executors, then repeats under [Scalene](https://github.com/plasma-umass/scalene) and [Callgrind](https://valgrind.org/docs/manual/cl-manual.html). Each pass must produce the expected 59,998 replies in order. The trace exercises the JSON protocol over redirected files. It excludes live IPC, camera capture and inference.
+The second command installs the locked profiling tools on demand and builds the Rust executor in release mode. The [replay](performance/cosi_perf/profile_replay.py) generates one session and 19,999 commands with a 1 ms hold on a scripted clock. It feeds the same request file to the Python and Rust executors, then repeats under [Scalene](https://github.com/plasma-umass/scalene) and [Callgrind](https://valgrind.org/docs/manual/cl-manual.html). Each pass must produce the expected 59,998 replies in order. The trace exercises the JSON protocol over redirected files. It excludes live IPC, camera capture and inference.
 
 Open the printed directory under `target/profiles/`. Each run gets a fresh directory. Keep reports local because they can include source and paths.
 

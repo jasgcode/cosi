@@ -21,7 +21,7 @@ from cosi.kernel.resources import (
     handoff,
 )
 from cosi.kernel.step import RequestGrant, Revoke
-from cosi_experiments.shared import CELL, MS, SECOND, SPACE, stats, wait_until, worker
+from cosi_perf.shared import CELL, MS, SECOND, SPACE, stats, wait_until, worker
 
 
 def retirement(

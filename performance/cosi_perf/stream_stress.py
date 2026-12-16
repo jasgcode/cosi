@@ -24,8 +24,8 @@ from cosi.kernel.observations import (
     authorize_proposal,
     prepare,
 )
-from cosi_experiments.shared import MS, SECOND, SPACE, stats
-from cosi_experiments.stream_setup import CELL, LIMITS, SESSION, target
+from cosi_perf.shared import MS, SECOND, SPACE, stats
+from cosi_perf.stream_setup import CELL, LIMITS, SESSION, target
 
 MODES = ("serial", "fifo", "latest", "history")
 

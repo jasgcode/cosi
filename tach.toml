@@ -1,4 +1,4 @@
-source_roots = ["src"]
+source_roots = ["src", "performance"]
 root_module = "forbid"
 ignore_type_checking_imports = false
 forbid_circular_dependencies = true
@@ -20,5 +20,5 @@ path = "cosi.experiments"
 depends_on = ["cosi.kernel", "cosi.execution", "cosi.supervisor"]
 
 [[modules]]
-path = "cosi_experiments"
-depends_on = ["cosi.kernel", "cosi.execution", "cosi.supervisor", "cosi.experiments"]
+path = "cosi_perf"
+depends_on = ["cosi.kernel", "cosi.execution", "cosi.supervisor"]

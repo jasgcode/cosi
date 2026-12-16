@@ -19,7 +19,7 @@ from cosi.supervisor import (
     read_journal,
 )
 from cosi.supervisor.replay import replay
-from cosi_experiments import durable
+from cosi_perf import durable
 
 SPACE = JointSpace("arm.v1", "joint_position", "arm", ("x",), ((-1, 1),), 10)
 TARGET = JointTarget(SPACE, (0.25,), 5)
