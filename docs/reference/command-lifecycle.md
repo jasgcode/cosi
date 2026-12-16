@@ -91,11 +91,43 @@ with TemporaryDirectory() as directory:
 Use a persistent path outside the checkout for a real study. The synchronous writer uses WAL and full synchronization. Versioned JSON inside SQLite preserves Python integer IDs and timestamps across the full unsigned protocol range. Keep SQLite sidecar files with an interrupted database.
 
 - **Approval.** One transaction saves the original request, result, retry identity and any authorized command. A separate session record holds the initial cell and configuration. Refusals, grant requests, retries, conflicts and delivered reports also have ordered records.
-- **Release.** Recheck time and authority after approval commits. Return a valid message without another disk wait. The release record waits for the next transaction, explicit `journal.flush()`, next dispatch check or clean close. Suppressions commit immediately. Driver release, receipt and execution are distinct.
+- **Release.** Recheck time and authority after approval commits. Return a valid message without another disk wait. The release record waits for the next transaction, explicit `journal.flush()`, next dispatch check or clean close. By default, suppressions and receipts commit immediately. Driver release, receipt and execution are distinct.
 - **Failure.** A failed or uncertain write raises `JournalError` and disables new grants and releases for that session. Revocation withdraws authority locally even if its write fails. The driver can still request retirement. A synchronous commit can delay handling incoming revocations. Keep independent expiry and stopping in the executor.
 - **Inspection.** `read_journal` opens a read-only snapshot. An open or interrupted writer has no clean close marker. An approval alone leaves dispatch and execution unknown. Reading never resumes a session or resends commands. Kernel replay remains separate.
 
 Run `pixi run --locked just full-matrix tests/contracts/test_journal.py` for the [20 cases](../../tests/fixtures/journal.json) on both mocks, live handoffs and storage checks. Killing the writer tests process failure. It establishes no power-loss or hardware timing guarantee.
+
+### Grouped evidence
+
+The default journal commits each receipt and suppression before returning. Opt in to group evidence when the next request may arrive soon.
+
+```python
+from cosi.supervisor import GroupedEvidence, Journal
+
+policy = GroupedEvidence(max_delay_ns=10 * ms)
+with TemporaryDirectory() as directory:
+    path = Path(directory) / "grouped.sqlite"
+    with Journal(path, build="trial", clock_domain="scripted", policy=policy) as journal:
+        now = 10 * ms
+        driver = Supervisor(trial, space, limits, journal=journal, clock=lambda: now)
+        driver.client("A").submit("move", target, expires_ns=50 * ms)
+        now = 50 * ms
+        assert driver.dispatch(1).outcome == "expired"
+        assert read_journal(path).status("A", "move").dispatch == "unknown"
+        assert journal.flush_deadline_ns == 60 * ms
+        now = 60 * ms
+        journal.flush_if_due(now)
+        assert read_journal(path).status("A", "move").dispatch == "expired"
+```
+
+This uses the same setup as the example above. See [the live comparison](../../src/cosi_experiments/durable.py) for the single-writer loop.
+
+- **What can wait?** One dispatch and its matching `received` report, or one `expired` or `insufficient_time` suppression. At most two serialized rows for one command wait in memory. Later evidence never extends the first row's deadline.
+- **What commits?** The next synchronous event writes pending rows first in the same transaction. Approvals, grants, revocations, retirement, faults and terminal reports remain synchronous. Explicit flush, another dispatch check and clean close also drain pending evidence. The supervisor still rechecks time and authority after approval commits.
+- **Who wakes the writer?** Use `journal.flush_deadline_ns` in the wait for input, in the same clock domain as the supervisor. When idle, call `journal.flush_if_due(now_ns)` on the session thread. If revocation is already due, process it first. Its write includes pending rows. No background thread services the deadline. Scheduling, blocked I/O and commit latency can extend the time to persistence.
+- **What survives?** A live caller can see a receipt or suppression that is absent after a crash. If only approval survived, dispatch and execution are unknown. Never resend based on missing evidence. An uncertain commit blocks new grants and releases. Replay checks the committed prefix in original order.
+
+Run `pixi run --locked just test tests/contracts/test_grouped_journal.py` for the [grouped journal checks](../../tests/contracts/test_grouped_journal.py). The interruption test exits after SQLite inserts and before commit. A separate test loses the acknowledgment after a successful commit.
 
 ### Offline decision replay
 

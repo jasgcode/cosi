@@ -1,4 +1,4 @@
-from .journal import Journal, JournalError, read_journal
+from .journal import GroupedEvidence, Journal, JournalError, read_journal
 from .session import Supervisor
 
-__all__ = ["Journal", "JournalError", "Supervisor", "read_journal"]
+__all__ = ["GroupedEvidence", "Journal", "JournalError", "Supervisor", "read_journal"]

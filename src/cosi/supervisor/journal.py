@@ -23,8 +23,24 @@ def serialize(data: Message) -> str:
     return json.dumps(data, allow_nan=False, separators=(",", ":"), sort_keys=True)
 
 
+@dataclass(frozen=True, slots=True)
+class GroupedEvidence:
+    max_delay_ns: int
+
+    def __post_init__(self) -> None:
+        if not uint(self.max_delay_ns) or self.max_delay_ns == 0:
+            raise ValueError("Expected a positive evidence delay")
+
+
 class Journal:
-    def __init__(self, path: Path, *, build: str, clock_domain: str = "monotonic"):
+    def __init__(
+        self,
+        path: Path,
+        *,
+        build: str,
+        clock_domain: str = "monotonic",
+        policy: GroupedEvidence | None = None,
+    ):
         if not build or not clock_domain:
             raise ValueError("Missing journal metadata")
         self._path = path
@@ -34,7 +50,8 @@ class Journal:
         self._bound = False
         self._closed = True
         self._sequence = 0
-        self._pending: tuple[int, str] | None = None
+        self._policy = policy
+        self._pending: list[tuple[Event, str]] = []
 
     def __enter__(self) -> Journal:
         self._path.touch(mode=0o600, exist_ok=False)
@@ -95,6 +112,8 @@ class Journal:
             limits=asdict(limits),
             first_command_id=first_command_id,
         )
+        if self._policy is not None:
+            config["evidence_max_delay_ns"] = self._policy.max_delay_ns
         self._write("INSERT INTO session VALUES (?)", (serialize(config),))
         self._bound = True
 
@@ -109,13 +128,18 @@ class Journal:
     def _commit(self) -> None:
         self._db.commit()
 
-    def _write(self, statement: str, params: tuple[object, ...]) -> None:
+    def _write(
+        self, statement: str | None = None, params: tuple[object, ...] = ()
+    ) -> None:
         self.check()
         try:
             self._db.execute("BEGIN IMMEDIATE")
-            if self._pending is not None:
-                self._db.execute("INSERT INTO events VALUES (?,?)", self._pending)
-            self._db.execute(statement, params)
+            for event, data in self._pending:
+                self._db.execute(
+                    "INSERT INTO events VALUES (?,?)", (event.sequence, data)
+                )
+            if statement is not None:
+                self._db.execute(statement, params)
             self._commit()
         except BaseException as error:
             self._failed = True
@@ -124,13 +148,45 @@ class Journal:
             if isinstance(error, (sqlite3.Error, OSError)):
                 raise JournalError("Commit failed or result unknown") from error
             raise
-        self._pending = None
+        self._pending.clear()
+
+    @property
+    def flush_deadline_ns(self) -> int | None:
+        if not self._pending or self._policy is None:
+            return None
+        first, _ = self._pending[0]
+        return first.observed_ns + self._policy.max_delay_ns
+
+    def flush_if_due(self, now_ns: int) -> None:
+        self.check()
+        deadline = self.flush_deadline_ns
+        if deadline is not None and now_ns >= deadline:
+            self.flush()
 
     def flush(self) -> None:
         self.check()
-        if self._pending is not None:
-            pending, self._pending = self._pending, None
-            self._write("INSERT INTO events VALUES (?,?)", pending)
+        if self._pending:
+            self._write()
+
+    def _can_wait(self, event: Event, payload: Message) -> bool:
+        if event.operation == "dispatch" and "report" not in payload:
+            if self._pending:
+                self._failed = True
+                raise JournalError("Unflushed dispatch")
+            return event.outcome == "dispatched" or (
+                self._policy is not None
+                and event.outcome in ("expired", "insufficient_time")
+            )
+        deadline = self.flush_deadline_ns
+        if deadline is None or event.observed_ns >= deadline or len(self._pending) != 1:
+            return False
+        dispatch, _ = self._pending[0]
+        return (
+            dispatch.outcome == "dispatched"
+            and "report" in payload
+            and event.operation == event.outcome == "received"
+            and event.command_id == dispatch.command_id
+        )
 
     def append(self, event: Event, payload: Message) -> None:
         self.check()
@@ -138,17 +194,14 @@ class Journal:
             self._failed = True
             raise JournalError("Journal sequence mismatch")
         try:
-            row = (event.sequence, serialize({**asdict(event), **payload}))
+            data = serialize({**asdict(event), **payload})
         except (TypeError, ValueError, OverflowError) as error:
             self._failed = True
             raise JournalError("Cannot encode journal event") from error
-        if event.operation == "dispatch" and event.outcome == "dispatched":
-            if self._pending is not None:
-                self._failed = True
-                raise JournalError("Unflushed dispatch")
-            self._pending = row
+        if self._can_wait(event, payload):
+            self._pending.append((event, data))
         else:
-            self._write("INSERT INTO events VALUES (?,?)", row)
+            self._write("INSERT INTO events VALUES (?,?)", (event.sequence, data))
         self._sequence = event.sequence
 
 

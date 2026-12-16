@@ -30,7 +30,7 @@ The full check runs Ruff, ty, Tach, Rust checks, pytest with the Hypothesis CI p
 | `pixi run --locked just full-matrix` | Run all backend and camera combinations, including journal and supervisor scenarios that leave the executor idle. |
 | `pixi run --locked just realtime` | Check independent starts, expiry, duplicates, retirement and stall accounting. |
 | `pixi run --locked just replay path/to/trial.sqlite` | Check recorded decisions offline and report the first divergence. |
-| `pixi run --locked just durable` | Measure the complete supervisor path in memory and with SQLite on each live executor. |
+| `pixi run --locked just durable` | Compare memory, strict SQLite and [grouped evidence](docs/reference/command-lifecycle.md#grouped-evidence) on both live executors. |
 | `pixi run --locked just stress` | Compare fixed holds and time reserves in the optional [load sweep](docs/decisions/0003-realtime-first.md#run-a-load-sweep) against Python and release Rust. |
 | `pixi run --locked just test` | Run pytest including both executors. Append `tests/kernel -vv` for just the kernel without Cargo. |
 | `pixi run --locked just verify-tlx` | Check the installed executable against the digest in the [justfile](justfile). |

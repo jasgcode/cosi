@@ -16,11 +16,21 @@ The [integration tests](../../tests/realtime/test_mock.py) delay a command by 11
 
 ## Integrated supervisor timing
 
-Run `pixi run --locked just durable --hz 100 --count 120 --repeats 2` and repeat at 50 Hz. Each repetition tests memory and SQLite on both live mocks. The second reverses the order. Temporary files live under `target/` on the repository filesystem.
+Run `pixi run --locked just durable --hz 100 --count 120 --repeats 2`. Repeat at 25, 50, 200 and 500 Hz. Each pass runs memory, strict SQLite and [grouped evidence](../reference/command-lifecycle.md#grouped-evidence) on Python and release Rust. The second pass reverses the order. Temporary databases live under `target/` on the repository filesystem.
 
-The [driver](../../src/cosi_experiments/durable.py) uses a scheduled scalar observation with an 8 ms freshness window, a 1 ms hold and no simulated inference delay. It routes each proposal through the actual supervisor. Durable sessions commit approval and then record the receipt or suppression synchronously. The driver counts missed periods, refusals and overruns against all scheduled attempts. It inspects mock history separately for starts and completions. No privileged observation feeds back into supervisor decisions.
+The [driver](../../src/cosi_experiments/durable.py) submits a synthetic scalar observation with 8 ms from scheduled capture, a 1 ms hold and no inference delay. Both SQLite modes commit approval before release with WAL and full synchronization. Grouped mode sets the idle flush delay to one scheduling period. At low rates that choice can leave evidence in memory for longer. Each durable history must close cleanly and match offline replay.
 
-`submit_us` measures time inside proposal submission, including its commit. `wake_us` measures lateness relative to the arrival schedule. `age_us` covers successful starts only. At the end, `revoke_wait_us` measures delay until revocation begins and `revoke_to_install_us` measures time to the pack's first retirement response. Neither establishes a physical stopping bound. No performance threshold gates CI.
+Count on-time completions against **all scheduled attempts**, including skipped periods. Only the scorer inspects mock starts and completions. No privileged observation feeds back into supervisor decisions.
+
+| Field | Interpretation |
+| --- | --- |
+| `commits`, `commits_per_attempt` | Successful transactions during the command loop, excluding session setup, retirement and close. Pending evidence can share the revocation transaction. A skipped period contributes no decision write. |
+| `evidence_us`, `evidence_count` | Time from the dispatch check, including a suppression, to the commit containing that record. Includes time waiting for a receipt, the next decision and SQLite. |
+| `peak_pending`, `replayed` | Largest number of buffered rows and number of events checked offline. |
+| `submit_us`, `wake_us`, `age_us` | Proposal submission including persistence, scheduling lateness, and age at actual starts only. |
+| `scheduled_to_install_us` | Scheduled revocation to the pack's first retirement response. `revoke_wait_us` covers delay before handling starts and `revoke_to_install_us` covers the remainder. |
+
+These mock clocks establish no physical stopping bound. No performance threshold gates CI.
 
 ## Run a load sweep
 
