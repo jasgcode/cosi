@@ -56,6 +56,12 @@ with executor(realtime=True) as send:
 
 Run the [16 scripted cases](../../tests/fixtures/supervisor.json) and live transfer checks with `pixi run --locked just test tests/contracts/test_execution.py tests/realtime/test_mock.py -k supervisor`. Each backend runs independently. By default, session records disappear on exit. Opt into the journal below for recovery.
 
+### Policy results and ownership periods
+
+Call `client.submit_proposal(request_id, proposal)` with the whole inference result. The supervisor checks the original actor, session, registered space, generation, input freshness and inference timing. It assigns its own command ID. The journal retains the snapshot, job and bounded target. If A hands off to B and later regains control, a result from A's earlier turn is stale. Reserve `client.submit` for fresh direct targets.
+
+At the last unsigned 64-bit generation, revoking the owner returns `generation_exhausted`. The resource stays blocked. No successor or retirement request can reuse that generation. End the trial and reconcile the backend before starting another session. Independent execution limits still govern work in flight.
+
 ## Durable decision journal
 
 Pass a [Journal](../../src/cosi/supervisor/journal.py) to opt into one local SQLite file per session. Start with a new path, a unique session ID and a build identifier. This example uses the imports, space, limits and target above.

@@ -232,7 +232,7 @@ def validate(history: History) -> None:
                 raise JournalError("Invalid report reference")
             if outcome == row["operation"] and key is not None and key not in released:
                 raise JournalError("Report without release")
-        elif row["operation"] in ("submit", "grant"):
+        elif row["operation"] in ("submit", "proposal", "grant"):
             identity = (row["actor"], row["request_id"])
             if row["retry"]:
                 first = requests[identity]
@@ -250,6 +250,13 @@ def validate(history: History) -> None:
                 requests[identity] = row
                 if outcome == "approved":
                     command = row["command"]
+                    if row["operation"] == "proposal":
+                        expires = min(
+                            row["input"]["job"]["snapshot"]["fresh_until_ns"],
+                            now + config["limits"]["max_authorization_horizon_ns"],
+                        )
+                    else:
+                        expires = row["input"]["expires_ns"]
                     if (
                         not uint(key)
                         or key != config["first_command_id"] + len(approved)
@@ -258,7 +265,7 @@ def validate(history: History) -> None:
                         or command["owner"] != row["actor"]
                         or command["generation"] != row["generation"]
                         or command["issued_ns"] != now
-                        or command["expires_ns"] != row["input"]["expires_ns"]
+                        or command["expires_ns"] != expires
                         or command["resource"] != config["space"]["resource"]
                         or command["space"] != config["space"]["id"]
                         or command["hold_ns"] != row["input"]["action"]["hold_ns"]

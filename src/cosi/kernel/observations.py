@@ -56,6 +56,9 @@ class Snapshot:
     frames: tuple[Frame, ...]
     fresh_until_ns: int
 
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "frames", tuple(self.frames))
+
 
 @dataclass(frozen=True, slots=True)
 class Job:
@@ -108,7 +111,12 @@ def prepare(
 
 
 def authorize_proposal(
-    cell: Cell, proposal: Proposal, limits: ExecutionLimits, now_ns: int
+    cell: Cell,
+    proposal: Proposal,
+    limits: ExecutionLimits,
+    now_ns: int,
+    *,
+    command_id: int | None = None,
 ) -> AuthorizedCommand | str:
     job = proposal.job
     snapshot = job.snapshot
@@ -118,7 +126,16 @@ def authorize_proposal(
     if current.generation != job.generation:
         return "stale_generation"
     if (
-        not all(uint(t) for t in (proposal.started_ns, proposal.finished_ns, now_ns))
+        not all(
+            uint(t)
+            for t in (
+                snapshot.selected_ns,
+                snapshot.fresh_until_ns,
+                proposal.started_ns,
+                proposal.finished_ns,
+                now_ns,
+            )
+        )
         or not snapshot.selected_ns
         <= proposal.started_ns
         <= proposal.finished_ns
@@ -133,7 +150,7 @@ def authorize_proposal(
         proposal.action,
         job.space,
         limits,
-        command_id=job.id,
+        command_id=job.id if command_id is None else command_id,
         now_ns=now_ns,
         expires_ns=min(
             snapshot.fresh_until_ns, now_ns + limits.max_authorization_horizon_ns

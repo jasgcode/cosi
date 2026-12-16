@@ -13,6 +13,7 @@ from cosi.kernel.authorization import (
     dispatch_check,
     uint,
 )
+from cosi.kernel.observations import Proposal, authorize_proposal
 from cosi.kernel.resources import Cell, confirm_retirement, handoff
 from cosi.kernel.step import Owned, RequestGrant, Revoke, Transferring
 from cosi.supervisor.journal import Journal
@@ -31,9 +32,12 @@ class Submission:
     expires_ns: int
 
 
+type RequestInput = Submission | Proposal | RequestGrant
+
+
 @dataclass(frozen=True, slots=True)
 class Request:
-    content: Submission | RequestGrant
+    content: RequestInput
     outcome: str
     command_id: int | None = None
 
@@ -49,6 +53,9 @@ class Client:
         return self._supervisor._request(
             self.actor, request_id, Submission(action, expires_ns)
         )
+
+    def submit_proposal(self, request_id: str, proposal: Proposal) -> Reply:
+        return self._supervisor._request(self.actor, request_id, proposal)
 
     def request_control(self, request_id: str) -> Reply:
         return self._supervisor._request(
@@ -143,9 +150,7 @@ class Supervisor:
             self._evidence.execution(key),
         )
 
-    def _request(
-        self, actor: str, request_id: str, content: Submission | RequestGrant
-    ) -> Reply:
+    def _request(self, actor: str, request_id: str, content: RequestInput) -> Reply:
         if not request_id:
             raise ValueError("Missing request ID")
         now = self._now()
@@ -159,7 +164,12 @@ class Supervisor:
             reply = Reply("conflict")
         else:
             reply = self._status(actor, request_id, retry=True)
-        operation = "submit" if isinstance(content, Submission) else "grant"
+        if isinstance(content, Submission):
+            operation = "submit"
+        elif isinstance(content, Proposal):
+            operation = "proposal"
+        else:
+            operation = "grant"
         event = Event(
             len(self._events) + 1,
             now,
@@ -186,21 +196,30 @@ class Supervisor:
         return self._status(actor, request_id)
 
     def _decide(
-        self, actor: str, content: Submission | RequestGrant, now: int
+        self, actor: str, content: RequestInput, now: int
     ) -> tuple[Reply, Cell, AuthorizedCommand | None]:
         if isinstance(content, RequestGrant):
             transition = handoff(self._cell, self._space.interface, content)
             return Reply(transition.outcome), transition.cell, None
-        result = authorize(
-            self._cell,
-            actor,
-            content.action,
-            self._space,
-            self._limits,
-            command_id=self._next_id,
-            now_ns=now,
-            expires_ns=content.expires_ns,
-        )
+        if isinstance(content, Proposal):
+            if content.job.snapshot.actor != actor:
+                return Reply("refused"), self._cell, None
+            if content.job.space != self._space:
+                return Reply("space_mismatch"), self._cell, None
+            result = authorize_proposal(
+                self._cell, content, self._limits, now, command_id=self._next_id
+            )
+        else:
+            result = authorize(
+                self._cell,
+                actor,
+                content.action,
+                self._space,
+                self._limits,
+                command_id=self._next_id,
+                now_ns=now,
+                expires_ns=content.expires_ns,
+            )
         if isinstance(result, str):
             return Reply(result), self._cell, None
         return Reply("approved", result.id), self._cell, result
@@ -245,20 +264,33 @@ class Supervisor:
         transition = handoff(
             self._cell, self._space.interface, Revoke(owner, successor)
         )
+        outcome = transition.outcome
         self._cell = transition.cell
+        resource = self._space.resource
+        state = self._cell.ownership[resource]
+        if (
+            outcome == "revoked"
+            and isinstance(state, Transferring)
+            and not uint(state.target_generation)
+        ):
+            blocked = Transferring(successor, state.target_generation - 1, "blocked")
+            self._cell = Cell(
+                self._cell.resources, {**self._cell.ownership, resource: blocked}
+            )
+            outcome = "generation_exhausted"
         if self._journal is not None and self._journal.failed:
-            return transition.outcome
+            return outcome
         self._record(
             Event(
                 len(self._events) + 1,
                 now,
                 "revoke",
-                transition.outcome,
+                outcome,
                 actor=owner,
                 successor=successor,
             )
         )
-        return transition.outcome
+        return outcome
 
     def retirement_request(self) -> Message:
         state = self._cell.ownership[self._space.resource]
