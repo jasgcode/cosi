@@ -24,6 +24,7 @@ def exercise(folder: Path, name: str) -> Load:
     load = Load(folder, name, "light", 5)
     with load:
         assert load.process is not None
+    assert load.process.returncode == 0
     assert load.metrics["operations"] >= 1
     return load
 
@@ -68,11 +69,6 @@ def test_ready_means_first_operation_finished(tmp_path: Path) -> None:
     with Load(tmp_path, "sequential-write", "light", 5) as load:
         assert load.process and load.process.poll() is None
         assert (tmp_path / "work.bin").stat().st_size >= MIB
-
-
-def test_normal_exit_stops_worker(tmp_path: Path) -> None:
-    load = exercise(tmp_path, "random-write")
-    assert load.process and load.process.returncode == 0
 
 
 def test_interruption_reaps_worker(tmp_path: Path) -> None:

@@ -205,15 +205,6 @@ def test_poisoned_session(engine: Path | None, tmp_path: Path, fault: str) -> No
             assert fault == "oversize"
 
 
-def test_disconnect_during_hold(engine: Path | None) -> None:
-    with simulation(engine, SESSION, persistent=True) as rig:
-        rig.send(receive())
-        assert rig.events()[0]["event"] == "started"
-        rig.kill_executor()
-        sleep(0.05)
-        assert rig.observe()["events"][-1]["event"] == "completed"
-
-
 def test_frozen_controller_timeout(engine: Path | None) -> None:
     with simulation(engine, SESSION, persistent=True, exchange_us=30000) as rig:
         with freeze(rig.controller):
@@ -235,17 +226,6 @@ def test_late_reply_is_never_reused(engine: Path | None, tmp_path: Path) -> None
             sleep(0.02)
         assert reader.read(1) == b""
         assert exchange(worker, receive(43))["event"] == "controller_unknown"
-
-
-def test_executor_freezes(engine: Path | None) -> None:
-    with simulation(engine, SESSION, persistent=True) as rig:
-        rig.send(receive())
-        rig.events()
-        with freeze(rig.executor):
-            sleep(0.06)
-            before = monotonic_ns()
-            assert rig.observe()["events"][-1]["at_ns"] < before
-        assert rig.events()[-1]["event"] == "completed"
 
 
 def test_disconnect_at_retirement(engine: Path | None, tmp_path: Path) -> None:

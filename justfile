@@ -2,6 +2,12 @@ set positional-arguments
 
 check: lint types boundaries rust (test "--hypothesis-profile=ci") model controls
 
+quick:
+    python -m pytest -q tests/kernel tests/test_model_configs.py tests/test_package.py \
+        tests/contracts/test_execution.py tests/contracts/test_bounds.py \
+        tests/contracts/test_controller.py tests/contracts/test_policy.py \
+        tests/contracts/test_replay.py tests/contracts/test_experiment.py::test_plan
+
 format:
     ruff check --select I --fix src performance tests
     ruff format src performance tests

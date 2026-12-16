@@ -19,6 +19,10 @@ MAP = ResourceMap(
     {"wrist": READERS, "front": READERS},
 )
 REQ = Requirements(("wrist",), 30, 0)
+READ_MODES = ("copy", "borrow")
+MODES_WITHOUT_PIXEL_READS = (
+    READ_MODES if os.getenv("COSI_FULL_MATRIX") == "1" else ("copy",)
+)
 
 
 @pytest.fixture(scope="session")
@@ -36,7 +40,7 @@ def engine(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> s
     return request.param
 
 
-@pytest.fixture(params=["copy", "borrow"])
+@pytest.fixture(params=READ_MODES)
 def mode(request: pytest.FixtureRequest) -> str:
     return request.param
 
@@ -45,9 +49,7 @@ def trace_modes(case: dict[str, Any]) -> tuple[str, ...]:
     reads_pixels = any(
         step[0] == "get" and isinstance(step[-1], int) for step in case["steps"]
     )
-    if reads_pixels or os.getenv("COSI_FULL_MATRIX") == "1":
-        return ("copy", "borrow")
-    return ("copy",)
+    return READ_MODES if reads_pixels else MODES_WITHOUT_PIXEL_READS
 
 
 @pytest.mark.parametrize(
@@ -248,6 +250,7 @@ def test_cancellation_keeps_pixels_until_callback_returns(
         assert bank.publish(Frame("wrist", 4, 4, 4, 0), b"d" * 8) == "accepted"
 
 
+@pytest.mark.parametrize("mode", MODES_WITHOUT_PIXEL_READS)
 def test_failed_write_and_foreign_ticket(engine: str, mode: str) -> None:
     bank = CameraBank(MAP, {"wrist": LAYOUT}, 2, engine, mode)
     other = CameraBank(MAP, {"wrist": LAYOUT}, 2, engine, mode)

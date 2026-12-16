@@ -59,6 +59,7 @@ The full check runs Ruff, ty, Tach, Rust checks, pytest with the Hypothesis CI p
 
 | Command | Purpose |
 | --- | --- |
+| `pixi run --locked just quick` | Check the kernel, scripted execution on Python and Rust, policy, replay and experiment planning during local edits. |
 | `pixi run --locked just format` | Sort imports and format Python and Rust files in place. |
 | `pixi run --locked just lint` | Check formatting and lint rules without changing files. |
 | `pixi run --locked just types` | Check source and tests with ty. |

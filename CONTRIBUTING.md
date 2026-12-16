@@ -17,7 +17,13 @@ For documentation or configuration changes, validate the affected links, example
 
 ## Run the verification suite
 
-Use `pixi run --locked just check` before handoff. CI runs the same recipe. The checks read the source without rewriting it. Run `pixi run --locked just format` to sort imports and format Python and Rust files.
+| Command | When to use it |
+| --- | --- |
+| `pixi run --locked just quick` | During local edits. Runs the kernel, scripted execution and bounds on both executors, controller rules, policy, replay, experiment planning, model configuration and package checks. Cargo builds the mock executor on first use. |
+| `pixi run --locked just check` | Before handoff and in CI. Runs static checks, Rust checks, the routine pytest suite including live timing cases, TLX and its negative controls. |
+| `pixi run --locked just full-matrix` | When checking combinations across backends or camera modes. Expands pytest coverage only. Run `just check` separately for the other checks. |
+
+The checks read the source without rewriting it. Run `pixi run --locked just format` to sort imports and format Python and Rust files.
 
 ### Ruff and ty
 
@@ -47,7 +53,7 @@ The Python tests cover the typed package, TLX configuration and the kernel’s [
 
 pytest imports the installed package and discovers tests under `tests/`. A missing Hypothesis plugin, unknown marker, invalid setting, empty parameter set, unexpected pass of an expected failure, or warning fails the run.
 
-Routine checks run supervisor and journal cases on both executors when the scenario exercises pack behavior. Cases limited to opening and inspecting an idle pack run on Python. Camera traces that never acquire pixels use a single read mode on both pools. Run `pixi run --locked just full-matrix` to exercise every combination. Append test paths as for `just test`.
+Routine checks run supervisor and journal cases on both executors when the scenario exercises pack behavior. Cases limited to opening and inspecting an idle pack run on Python. Camera cases that never acquire pixels use a single read mode on both pools. Run `pixi run --locked just full-matrix` to exercise every combination. Append test paths as for `just test`.
 
 Use pytest examples for specific histories. Use Hypothesis to vary inputs around a rule that must always hold. The handoff property varies the starting generation and the number of early grant attempts. Each refusal must preserve the pending transfer. A fresh request after confirmation must succeed. The lost-report case stays separate. The resource property puts two subsystems at the same generation and varies which one confirms first. Only that subsystem can transfer.
 
