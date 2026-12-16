@@ -4,6 +4,12 @@ Agent A submits request 42 while it controls an arm. The supervisor approves the
 
 The supervisor can stop sending new work. The robot adapter, called the **pack**, can reject work already in transit. The [handoff model](../spec/Handoff.tla) explores what happens between revocation at the supervisor and invalidation at the pack. The [Python kernel](../src/cosi/kernel/step.py) implements the supervisor’s handoff decisions. The [in-memory supervisor](reference/command-lifecycle.md#in-memory-supervisor) owns one session’s decisions and evidence. The trial driver handles transport and controls which reports reach the supervisor. A Python or Rust process plays the pack. An optional [SQLite journal](reference/command-lifecycle.md#durable-decision-journal) preserves decisions for inspection. [Offline replay](reference/command-lifecycle.md#offline-decision-replay) checks supervisor decisions against the recorded history. A physical controller remains proposed.
 
+## What v0 should do well
+
+Give researchers a reliable account of who could act, which commands COSI approved or withheld, and what the executor actually reported. Preserve uncertainty when a report is missing. The supervisor makes no hard real-time guarantee. A late agent response can become stale before approval, and a synchronous write can consume the remaining execution window.
+
+The supervisor owns event order. A [journal writer](reference/command-lifecycle.md#choosing-a-journal-writer) owns storage and write scheduling. SQLite is the included durable implementation. Time-critical execution and stopping stay with the pack and controller.
+
 ## One cell can serve several swarms
 
 A **cell** groups resources that need a common order for competing requests. A commands an arm by joint angles. B requests control through a Cartesian interface. Both target the same arm, so one supervisor orders their claims. C can keep reading the camera under separate permission.

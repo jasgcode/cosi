@@ -62,6 +62,21 @@ Call `client.submit_proposal(request_id, proposal)` with the whole inference res
 
 At the last unsigned 64-bit generation, revoking the owner returns `generation_exhausted`. The resource stays blocked. No successor or retirement request can reuse that generation. End the trial and reconcile the backend before starting another session. Independent execution limits still govern work in flight.
 
+## Choosing a journal writer
+
+Omit `journal` for an in-memory session. Pass an open `Journal` for SQLite recording. Its default policy persists receipts and suppressions synchronously. [Grouped evidence](#grouped-evidence) can reduce writes at the cost of losing recent evidence after a crash. Both modes wait for durable approval. Storage contention can delay dispatch and revocation even when agents respond immediately.
+
+For another storage format or write strategy, pass an object matching [`JournalWriter`](../../src/cosi/supervisor/session.py) to `Supervisor(..., journal=writer)`. No registration or subclassing is required. The caller owns opening, idle work and closing the writer.
+
+| Member | Responsibility |
+| --- | --- |
+| `start(cell, space, limits, first_command_id)` | Bind one session and preserve the starting configuration. |
+| `append(event, payload)` | Preserve sequence, timestamps and inputs. Commit authorization and ownership decisions before returning. Snapshot any deferred evidence and document when it can be lost. |
+| `flush()` | Persist pending rows or raise before the supervisor reads the clock for dispatch. |
+| `failed` | Stay true after a failed or uncertain write. The supervisor can still withdraw authority locally. |
+
+The writer must raise on failed or uncertain writes and reject subsequent appends and flushes. The protocol checks method signatures only. Test failure handling and recovery before relying on a custom writer. The bundled reader and replay CLI expect SQLite. For another format, supply a reader that builds a compatible `History` for [offline replay](#offline-decision-replay).
+
 ## Durable decision journal
 
 Pass a [Journal](../../src/cosi/supervisor/journal.py) to opt into one local SQLite file per session. Start with a new path, a unique session ID and a build identifier. This example uses the imports, space, limits and target above.

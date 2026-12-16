@@ -2,6 +2,7 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from threading import current_thread
 from time import monotonic_ns
+from typing import Protocol
 
 from cosi.execution.client import Message
 from cosi.execution.protocol import Evidence, encode
@@ -16,7 +17,6 @@ from cosi.kernel.authorization import (
 from cosi.kernel.observations import Proposal, authorize_proposal
 from cosi.kernel.resources import Cell, confirm_retirement, handoff
 from cosi.kernel.step import Owned, RequestGrant, Revoke, Transferring
-from cosi.supervisor.journal import Journal
 from cosi.supervisor.records import Event, Reply
 
 
@@ -66,6 +66,24 @@ class Client:
         return self._supervisor._status(self.actor, request_id)
 
 
+class JournalWriter(Protocol):
+    def start(
+        self,
+        cell: Cell,
+        space: JointSpace,
+        limits: ExecutionLimits,
+        first_command_id: int,
+        /,
+    ) -> None: ...
+
+    def append(self, event: Event, payload: Message, /) -> None: ...
+
+    def flush(self) -> None: ...
+
+    @property
+    def failed(self) -> bool: ...
+
+
 class Supervisor:
     def __init__(
         self,
@@ -75,7 +93,7 @@ class Supervisor:
         *,
         clock: Callable[[], int] = monotonic_ns,
         first_command_id: int = 1,
-        journal: Journal | None = None,
+        journal: JournalWriter | None = None,
     ):
         binding = cell.resources.by_name.get(space.interface)
         initial = cell.ownership.get(space.resource)
@@ -183,8 +201,10 @@ class Supervisor:
         )
         self._record(
             event,
-            input=asdict(content) if self._journal else None,
-            command=encode(command) if self._journal and command else None,
+            input=asdict(content) if self._journal is not None else None,
+            command=encode(command)
+            if self._journal is not None and command is not None
+            else None,
         )
         if previous is not None:
             return reply

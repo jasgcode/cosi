@@ -1,6 +1,6 @@
 # 0003. Evaluate in Realtime first
 
-**Status** Accepted as the primary evaluation setting.
+**Status** Realtime is the primary evaluation setting. It provides no hard timing guarantee.
 
 ## Decision
 

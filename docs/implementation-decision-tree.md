@@ -160,7 +160,9 @@ If meaning is unclear, compare two inputs for the same action. For ownership, sp
 
 ## Build the first shared-robot trial
 
-Both executors process queued work while the supervisor stalls. Use the [integrated timing comparison](decisions/0003-realtime-first.md#integrated-supervisor-timing) to check the cost of storage before choosing the shared trial's timing budget.
+**Next for v0.** Compare A alone with A, B and observer C on one mock resource. Make the ownership history, delayed commands and missing evidence easy to inspect. Use SQLite when the trial needs offline replay. Count missed deadlines in the results.
+
+Keep [storage-load measurements](decisions/0003-realtime-first.md#storage-load) available for diagnosis. Revisit device placement or checkpoint scheduling when a concrete deployment needs a timing target.
 
 | Stage | Evidence to collect |
 | --- | --- |

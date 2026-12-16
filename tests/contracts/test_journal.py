@@ -17,7 +17,14 @@ from cosi.kernel.actions import JointSpace, JointTarget
 from cosi.kernel.authorization import ExecutionLimits
 from cosi.kernel.resources import Cell, Interface, ResourceMap
 from cosi.kernel.step import Owned, Transferring
-from cosi.supervisor import Journal, JournalError, Supervisor, read_journal
+from cosi.supervisor import (
+    Journal,
+    JournalError,
+    JournalWriter,
+    Supervisor,
+    read_journal,
+)
+from cosi.supervisor.records import Event
 from cosi.supervisor.replay import replay
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
@@ -39,10 +46,51 @@ CELL = Cell(
 )
 
 
-def session(journal: Journal, clock: Callable[[], int] = lambda: 10 * MS) -> Supervisor:
+def session(
+    journal: JournalWriter, clock: Callable[[], int] = lambda: 10 * MS
+) -> Supervisor:
     return Supervisor(
         CELL, SPACE, LIMITS, first_command_id=42, clock=clock, journal=journal
     )
+
+
+def test_empty_writer_gets_the_first_request_and_command() -> None:
+    class RecordingWriter:
+        failed = False
+
+        def __init__(self) -> None:
+            self.rows: list[tuple[Event, Message]] = []
+            self.flushed = 0
+
+        def __len__(self) -> int:
+            return len(self.rows)
+
+        def start(
+            self,
+            cell: Cell,
+            space: JointSpace,
+            limits: ExecutionLimits,
+            first_command_id: int,
+        ) -> None:
+            assert (cell, space, limits, first_command_id) == (CELL, SPACE, LIMITS, 42)
+
+        def append(self, event: Event, payload: Message) -> None:
+            self.rows.append((event, payload))
+
+        def flush(self) -> None:
+            self.flushed = len(self.rows)
+
+    writer = RecordingWriter()
+    supervisor = session(writer)
+    reply = supervisor.client("A").submit("move", TARGET, expires_ns=100 * MS)
+    assert reply.command_id == 42
+    event, payload = writer.rows[0]
+    assert event.outcome == "approved"
+    assert payload["input"]["expires_ns"] == 100 * MS
+    release = supervisor.dispatch(42).message
+    assert release is not None
+    assert writer.flushed == 1
+    assert payload["command"] == release["command"]
 
 
 def child(path: Path, stage: str) -> None:
