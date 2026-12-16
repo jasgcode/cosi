@@ -18,6 +18,7 @@ from cosi.kernel.authorization import ExecutionLimits
 from cosi.kernel.resources import Cell, Interface, ResourceMap
 from cosi.kernel.step import Owned, Transferring
 from cosi.supervisor import Journal, JournalError, Supervisor, read_journal
+from cosi.supervisor.replay import replay
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
 CASES = json.loads((FIXTURES / "journal.json").read_text())["cases"]
@@ -215,6 +216,9 @@ def test_journal(
                 read_journal(path)
         else:
             history = read_journal(path)
+            result = replay(history)
+            assert result.checked == len(history.events)
+            assert result.closed == history.closed
             assert history.closed == ("crash" not in case and "fault" not in case)
             assert history.config["ownership"]["arm"] == {"owner": "A", "generation": 7}
             assert history.config["readers"] == {"camera": ["C"]}
@@ -294,6 +298,7 @@ def test_live_journal_handoff(
             [2] if deliver else []
         )
     history = read_journal(path)
+    assert replay(history).checked == len(history.events)
     assert history.status("B", "grant") == grant
     assert history.status("B", "new").execution == "unknown"
 

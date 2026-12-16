@@ -1,6 +1,6 @@
 # 0002. Make decisions replayable
 
-**Status** Implemented for [ownership handoff](../../src/cosi/kernel/step.py). The [journal](../reference/command-lifecycle.md#durable-decision-journal) records timed decisions. Offline comparison remains proposed.
+**Status** Implemented for [ownership handoff](../../src/cosi/kernel/step.py). The [journal](../reference/command-lifecycle.md#durable-decision-journal) records timed decisions. [Offline comparison](../reference/command-lifecycle.md#offline-decision-replay) checks persisted events and authorized commands.
 
 ## Decision
 
@@ -8,7 +8,7 @@ The kernel is a pure function. Given the same state, event, time, and configurat
 
 The handoff rule needs only the current state and one event. The caller supplies the chosen successor when it revokes the owner. The [tests](../../tests/kernel/test_handoff.py) pass immutable values to `step` and use the returned state for the next event.
 
-The proposed shell reads clocks and devices. It records the inputs and decision before dispatch. Offline replay feeds those inputs back to the kernel without sending commands to a pack.
+The supervisor reads the clock and receives reports from the trial driver. It records the inputs and decision before dispatch. Offline replay feeds those inputs back to the kernel without sending commands to a pack.
 
 ## Why the clock is an input
 

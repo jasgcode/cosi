@@ -9,6 +9,7 @@ from cosi.kernel.observations import Frame, Job, Proposal, Snapshot, prepare
 from cosi.kernel.resources import Cell, Interface, ResourceMap
 from cosi.kernel.step import Owned
 from cosi.supervisor import Journal, Supervisor, read_journal
+from cosi.supervisor.replay import replay
 
 SPACE = JointSpace("arm.v1", "joint", "arm", ("elbow",), ((-1, 1),), 10)
 LIMITS = ExecutionLimits(10, 100)
@@ -51,6 +52,7 @@ def test_prior_policy_result_cannot_follow_owner_back(tmp_path: Path) -> None:
         assert release["command"]["generation"] == 9
         assert release["command"]["expires_ns"] == 60
     history = read_journal(path)
+    assert replay(history).checked == len(history.events)
     assert history.status("A", "old").outcome == "stale_generation"
     assert history.events[6]["input"]["job"]["generation"] == 7
     assert history.events[7]["input"]["job"]["snapshot"]["frames"][0]["sequence"] == 1

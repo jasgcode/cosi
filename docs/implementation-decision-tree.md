@@ -160,7 +160,7 @@ If meaning is unclear, compare two inputs for the same action. For ownership, sp
 
 ## Build the first shared-robot trial
 
-Both executors process queued work while the supervisor stalls. Next, compare journal latency with the in-memory baseline and test offline decision replay.
+Both executors process queued work while the supervisor stalls. Use the [integrated timing comparison](decisions/0003-realtime-first.md#integrated-supervisor-timing) to check the cost of storage before choosing the shared trial's timing budget.
 
 | Stage | Evidence to collect |
 | --- | --- |
@@ -171,7 +171,7 @@ Both executors process queued work while the supervisor stalls. Next, compare jo
 | [Observation streaming](reference/observation-streaming.md) | Python captures during inference. Both executors reject commands that expire in transit. Compare age at start and tracking error across the whole trial. |
 | [In-memory supervisor](reference/command-lifecycle.md#in-memory-supervisor) | Both executors run 16 scenarios. Withhold retirement and check that a fresh grant fails. Deliver it and check that only a new request can succeed. |
 | [Durable journal](reference/command-lifecycle.md#durable-decision-journal) | Both executors run 20 cases. Kill the supervisor before release and after a start. Recover the same approval with unknown execution. |
-| Offline replay | Recompute the decisions and compare them with the journal. Preserve unknown execution outcomes without contacting a device. |
+| [Offline replay](reference/command-lifecycle.md#offline-decision-replay) | Recompute decisions and identify the first mismatch. Preserve unknown execution outcomes without contacting a device. |
 | Combined trial | Run A, B and observer C together. Delay 42, then repeat with a lost retirement report. Measure queue delay, observation age at application, deadline misses and time to the last old effect. |
 
 The early mock tests isolate execution with scripted inputs. Require the full [command lifecycle](reference/command-lifecycle.md) before claiming end-to-end behavior.

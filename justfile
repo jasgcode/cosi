@@ -28,6 +28,9 @@ execution:
 realtime:
     python -m pytest -v tests/realtime
 
+replay path:
+    python -m cosi.supervisor.replay "$1"
+
 durable *args:
     cargo build --locked --quiet --release -p cosi-executor
     python -m cosi_experiments.durable "$@"

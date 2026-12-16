@@ -97,6 +97,14 @@ Use a persistent path outside the checkout for a real study. The synchronous wri
 
 Run `pixi run --locked just full-matrix tests/contracts/test_journal.py` for the [20 cases](../../tests/fixtures/journal.json) on both mocks, live handoffs and storage checks. Killing the writer tests process failure. It establishes no power-loss or hardware timing guarantee.
 
+### Offline decision replay
+
+Run `pixi run --locked just replay path/to/trial.sqlite` from the repository root. In Python, use `from cosi.supervisor.replay import replay` and `result = replay(history)` on a snapshot returned by `read_journal`.
+
+[Replay](../../src/cosi/supervisor/replay.py) rebuilds the starting cell, limits and action space. It gives the current supervisor each recorded input at its original observation time and compares the resulting event fields and encoded approvals. It discards dispatch messages locally. No executor, live clock or model inference participates.
+
+An interrupted session can match through the last committed event. A match leaves missing execution evidence unknown. A structural error raises `JournalError`. A decision mismatch raises `Divergence` with the first affected event and field. The CLI returns a nonzero exit code for either failure. The build identifier describes the recording. Replay uses the installed code, so compare the same build for reproduction or another build to investigate a rule change.
+
 ## Bounded execution
 
 Pass the same trusted [execution limits](../../src/cosi/kernel/authorization.py) to authorization, dispatch and session setup. The hold cap must be positive, at most the action space maximum and no longer than the authorization horizon. The kernel refuses oversized requests. It never truncates them. Each pack permits one running hold and one pending target.
