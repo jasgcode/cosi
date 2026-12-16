@@ -14,6 +14,14 @@ Delay a queued command in the mock until its expiry. Stall the supervisor across
 
 The [integration tests](../../tests/realtime/test_mock.py) delay a command by 110 ms while the supervisor sleeps for 220 ms. An 80 ms window must yield an explicit expiry. A one-second window must produce a start and completion during the pause. Neither case establishes a physical response bound.
 
+## Integrated supervisor timing
+
+Run `pixi run --locked just durable --hz 100 --count 120 --repeats 2` and repeat at 50 Hz. Each repetition tests memory and SQLite on both live mocks. The second reverses the order. Temporary files live under `target/` on the repository filesystem.
+
+The [driver](../../src/cosi_experiments/durable.py) uses a scheduled scalar observation with an 8 ms freshness window, a 1 ms hold and no simulated inference delay. It routes each proposal through the actual supervisor. Durable sessions commit approval and then record the receipt or suppression synchronously. The driver counts missed periods, refusals and overruns against all scheduled attempts. It inspects mock history separately for starts and completions. No privileged observation feeds back into supervisor decisions.
+
+`submit_us` measures time inside proposal submission, including its commit. `wake_us` measures lateness relative to the arrival schedule. `age_us` covers successful starts only. At the end, `revoke_wait_us` measures delay until revocation begins and `revoke_to_install_us` measures time to the pack's first retirement response. Neither establishes a physical stopping bound. No performance threshold gates CI.
+
 ## Run a load sweep
 
 Run from the repository root. Each command compares the Python process with a release build of the Rust process. The [driver](../../src/cosi_experiments/stress.py) prints one JSON object per run. It alternates executor order and uses a fresh process for each run.

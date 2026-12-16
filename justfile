@@ -28,6 +28,10 @@ execution:
 realtime:
     python -m pytest -v tests/realtime
 
+durable *args:
+    cargo build --locked --quiet --release -p cosi-executor
+    python -m cosi_experiments.durable "$@"
+
 stress *args:
     cargo build --locked --quiet --release -p cosi-executor
     python -m cosi_experiments.stress "$@"
