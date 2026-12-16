@@ -30,23 +30,26 @@ realtime:
 
 stress *args:
     cargo build --locked --quiet --release -p cosi-executor
-    python -m cosi.execution.stress "$@"
+    python -m cosi_experiments.stress "$@"
 
 stream *args:
     cargo build --locked --quiet --release -p cosi-executor
-    python -m cosi.execution.stream_stress "$@"
+    python -m cosi_experiments.stream_stress "$@"
 
 async-ipc *args:
     cargo build --locked --quiet --release -p cosi-executor
-    python -m cosi.execution.async_stress "$@"
+    python -m cosi_experiments.async_stress "$@"
 
 controller *args:
     cargo build --locked --quiet --release -p cosi-executor
-    python -m cosi.execution.controller_stress "$@"
+    python -m cosi_experiments.controller_stress "$@"
 
 watchdog *args:
     cargo build --locked --quiet --release -p cosi-executor
-    python -m cosi.execution.watchdog_stress "$@"
+    python -m cosi_experiments.watchdog_stress "$@"
+
+full-matrix *args:
+    COSI_FULL_MATRIX=1 python -m pytest -q "$@"
 
 test *args:
     python -m pytest -q "$@"
@@ -81,13 +84,13 @@ controls: verify-tlx
 profile:
     @test "${PIXI_ENVIRONMENT_NAME:-}" = profile || { echo 'Run pixi run --locked -e profile just profile' >&2; exit 1; }
     cargo build --locked --quiet --release -p cosi-executor
-    python -m cosi.execution.profile_replay
+    python -m cosi_experiments.profile_replay
 
 camera *args:
     cargo build --locked --quiet --release -p cosi-camera
-    python -m cosi.execution.camera_stress "$@"
+    python -m cosi_experiments.camera_stress "$@"
 
 camera-profile:
     @test "${PIXI_ENVIRONMENT_NAME:-}" = profile || { echo 'Run pixi run --locked -e profile just camera-profile' >&2; exit 1; }
     cargo build --locked --quiet --release -p cosi-camera
-    python -m cosi.execution.camera_profile
+    python -m cosi_experiments.camera_profile

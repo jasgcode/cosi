@@ -4,7 +4,6 @@ import pytest
 
 from cosi.execution.client import executor
 from cosi.execution.protocol import encode, open_session
-from cosi.execution.stress import CELL, MS, SPACE
 from cosi.kernel.actions import JointTarget
 from cosi.kernel.authorization import (
     AuthorizedCommand,
@@ -12,6 +11,7 @@ from cosi.kernel.authorization import (
     authorize,
     dispatch_check,
 )
+from cosi_experiments.shared import CELL, MS, SPACE
 
 
 @pytest.mark.parametrize("rust", [False, True])
@@ -112,7 +112,7 @@ def test_reserve_near_clock_limit() -> None:
 
 def test_reserve_refusals_count_as_missed_work() -> None:
     from cosi.execution.client import Message
-    from cosi.execution.stress import measure
+    from cosi_experiments.stress import measure
 
     def inspect_only(request: Message) -> Message:
         assert request == {"op": "inspect"}

@@ -54,7 +54,7 @@ with executor(realtime=True) as send:
 - **Evidence.** `supervisor.events` orders decisions and delivered reports, even at equal clock readings. A report can carry an earlier pack timestamp. Never feed the independent observer's `inspect` history into the supervisor. A live start may remain unknown to the caller.
 - **Transfer.** A dropped retirement reply leaves the transfer pending. Retry while the pack reports `draining` or `retiring`. A retry after a lost final reply can return `wrong_generation`, which cannot grant B control.
 
-Run the [16 scripted cases](../../tests/fixtures/supervisor.json) and live transfer checks with `pixi run --locked just test tests/contracts/test_execution.py tests/realtime/test_mock.py -k supervisor`. Each backend runs independently. By default, session records disappear on exit. Opt into the journal below for recovery.
+Run the [16 scripted cases](../../tests/fixtures/supervisor.json) and live transfer checks with `pixi run --locked just test tests/contracts/test_execution.py tests/realtime/test_mock.py -k supervisor`. Use `just full-matrix` instead of `just test` to repeat idle cases on both executors. By default, session records disappear on exit. Opt into the journal below for recovery.
 
 ### Policy results and ownership periods
 
@@ -95,7 +95,7 @@ Use a persistent path outside the checkout for a real study. The synchronous wri
 - **Failure.** A failed or uncertain write raises `JournalError` and disables new grants and releases for that session. Revocation withdraws authority locally even if its write fails. The driver can still request retirement. A synchronous commit can delay handling incoming revocations. Keep independent expiry and stopping in the executor.
 - **Inspection.** `read_journal` opens a read-only snapshot. An open or interrupted writer has no clean close marker. An approval alone leaves dispatch and execution unknown. Reading never resumes a session or resends commands. Kernel replay remains separate.
 
-Run `pixi run --locked just test tests/contracts/test_journal.py` for the [20 cases](../../tests/fixtures/journal.json) on both mocks, live handoffs and storage checks. Killing the writer tests process failure. It establishes no power-loss or hardware timing guarantee.
+Run `pixi run --locked just full-matrix tests/contracts/test_journal.py` for the [20 cases](../../tests/fixtures/journal.json) on both mocks, live handoffs and storage checks. Killing the writer tests process failure. It establishes no power-loss or hardware timing guarantee.
 
 ## Bounded execution
 

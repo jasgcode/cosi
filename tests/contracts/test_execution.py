@@ -1,4 +1,5 @@
 import json
+import os
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -67,8 +68,22 @@ def test_execution(case: Message, workers: Exchange) -> None:
 SUPERVISOR = json.loads((FIXTURES / "supervisor.json").read_text())["cases"]
 
 
-@pytest.mark.parametrize("case", SUPERVISOR, ids=lambda case: case["id"])
-@pytest.mark.parametrize("backend", ["python", "rust"])
+def supervisor_backends(case: Message) -> tuple[str, ...]:
+    if os.getenv("COSI_FULL_MATRIX") == "1" or any(
+        step["op"] in ("receive", "advance", "retire") for step in case["steps"]
+    ):
+        return ("python", "rust")
+    return ("python",)
+
+
+@pytest.mark.parametrize(
+    "case,backend",
+    [
+        pytest.param(case, backend, id=f"{backend}-{case['id']}")
+        for case in SUPERVISOR
+        for backend in supervisor_backends(case)
+    ],
+)
 def test_supervisor(case: Message, backend: str, binary: Path) -> None:
     with executor(binary if backend == "rust" else None) as send:
         assert send(

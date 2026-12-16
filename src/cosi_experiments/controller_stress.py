@@ -6,10 +6,11 @@ from time import monotonic_ns, process_time_ns, sleep
 
 from cosi.execution.client import Message
 from cosi.execution.protocol import open_session
-from cosi.execution.simulation import Process, Simulation, freeze, simulation
-from cosi.execution.stress import MS, SPACE, measure, worker
-from cosi.execution.watchdog_stress import LIMITS, pulse, submit
+from cosi.execution.simulation import Simulation, freeze, simulation
 from cosi.kernel.authorization import ExecutionLimits
+from cosi_experiments.shared import MS, SPACE, pulse, submit, usage, worker
+from cosi_experiments.shared import WATCHDOG_LIMITS as LIMITS
+from cosi_experiments.stress import measure
 
 
 def suspended(
@@ -80,16 +81,6 @@ def suspended(
         hold_us=elapsed / 1000,
         overrun_us=end.get("overrun_ns", 0) / 1000,
         evidence_delay_us=(terminal[0]["observed_at_ns"] - end["at_ns"]) / 1000,
-    )
-
-
-def usage(proc: Process) -> Message:
-    root = Path("/proc") / str(proc.pid)
-    fields = (root / "stat").read_text().split()
-    return dict(
-        cpu_ms=sum(map(int, fields[13:15])) * 1000 / os.sysconf("SC_CLK_TCK"),
-        rss_kib=int(fields[23]) * os.sysconf("SC_PAGE_SIZE") // 1024,
-        descriptors=len(list((root / "fd").iterdir())),
     )
 
 

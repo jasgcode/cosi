@@ -27,7 +27,7 @@ The full check runs Ruff, ty, Tach, Rust checks, pytest with the Hypothesis CI p
 | `pixi run --locked just boundaries` | Check Python module dependencies with Tach. |
 | `pixi run --locked just rust` | Run rustfmt, Clippy and Rust unit tests. |
 | `pixi run --locked just execution` | Replay the [protocol](docs/implementation-decision-tree.md#execution-protocol) and [execution limits](docs/reference/command-lifecycle.md#bounded-execution) against both processes. |
-| `pixi run --locked just test tests/contracts/test_journal.py` | Check 20 journal cases per executor, live handoffs and storage failures. |
+| `pixi run --locked just full-matrix` | Run all backend and camera combinations, including journal and supervisor scenarios that leave the executor idle. |
 | `pixi run --locked just realtime` | Check independent starts, expiry, duplicates, retirement and stall accounting. |
 | `pixi run --locked just stress` | Compare fixed holds and time reserves in the optional [load sweep](docs/decisions/0003-realtime-first.md#run-a-load-sweep) against Python and release Rust. |
 | `pixi run --locked just test` | Run pytest including both executors. Append `tests/kernel -vv` for just the kernel without Cargo. |

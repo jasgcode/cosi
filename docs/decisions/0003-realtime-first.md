@@ -16,7 +16,7 @@ The [integration tests](../../tests/realtime/test_mock.py) delay a command by 11
 
 ## Run a load sweep
 
-Run from the repository root. Each command compares the Python process with a release build of the Rust process. The [driver](../../src/cosi/execution/stress.py) prints one JSON object per run. It alternates executor order and uses a fresh process for each run.
+Run from the repository root. Each command compares the Python process with a release build of the Rust process. The [driver](../../src/cosi_experiments/stress.py) prints one JSON object per run. It alternates executor order and uses a fresh process for each run.
 
 ```sh
 pixi run --locked just stress --rates 1000 5000 10000 15000 20000 --ms 600 --repeats 4
@@ -49,7 +49,7 @@ Schedule arrivals independently of completion. Compare timestamps only on a comm
 
 ## Test supervisor loss
 
-The [watchdog driver](../../src/cosi/execution/watchdog_stress.py) uses separate processes and a shared monotonic clock. The experiment defaults to a 6 ms watchdog, 2 ms healthy cadence and 1 ms simulated stop. Production settings remain open.
+The [watchdog driver](../../src/cosi_experiments/watchdog_stress.py) uses separate processes and a shared monotonic clock. The experiment defaults to a 6 ms watchdog, 2 ms healthy cadence and 1 ms simulated stop. Production settings remain open.
 
 ```sh
 pixi run --locked just watchdog --mode healthy --timeout-ms 0
@@ -69,7 +69,7 @@ Repeat with `--cpus SUPERVISOR EXECUTOR` and add competing work on each CPU sepa
 
 ## Freeze the executor
 
-The [driver](../../src/cosi/execution/controller_stress.py) pairs both executors with the same [independent Python controller](../reference/command-lifecycle.md#independent-controller). Each trial launches fresh processes. The launcher suspends only its own child and waits for suspension before timing the pause.
+The [driver](../../src/cosi_experiments/controller_stress.py) pairs both executors with the same [independent Python controller](../reference/command-lifecycle.md#independent-controller). Each trial launches fresh processes. The launcher suspends only its own child and waits for suspension before timing the pause.
 
 ```sh
 pixi run --locked just controller --mode freeze --repeats 5
@@ -105,7 +105,7 @@ See the [session rules](../reference/command-lifecycle.md#controller-transport) 
 
 ## Test the IPC worker
 
-The [driver](../../src/cosi/execution/async_stress.py) runs Python and release Rust with synchronous IPC and the [optional worker](../reference/command-lifecycle.md#asynchronous-controller-worker). All four use a persistent stream and the same Python controller. The default four repeats rotate each configuration through every position per case. Each line is one JSON result.
+The [driver](../../src/cosi_experiments/async_stress.py) runs Python and release Rust with synchronous IPC and the [optional worker](../reference/command-lifecycle.md#asynchronous-controller-worker). All four use a persistent stream and the same Python controller. The default four repeats rotate each configuration through every position per case. Each line is one JSON result.
 
 ```sh
 pixi run --locked just async-ipc --mode heartbeat

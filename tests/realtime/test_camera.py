@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -40,7 +41,23 @@ def mode(request: pytest.FixtureRequest) -> str:
     return request.param
 
 
-@pytest.mark.parametrize("case", CASES, ids=[c["name"] for c in CASES])
+def trace_modes(case: dict[str, Any]) -> tuple[str, ...]:
+    reads_pixels = any(
+        step[0] == "get" and isinstance(step[-1], int) for step in case["steps"]
+    )
+    if reads_pixels or os.getenv("COSI_FULL_MATRIX") == "1":
+        return ("copy", "borrow")
+    return ("copy",)
+
+
+@pytest.mark.parametrize(
+    "case,mode",
+    [
+        pytest.param(case, mode, id=f"{mode}-{case['name']}")
+        for case in CASES
+        for mode in trace_modes(case)
+    ],
+)
 def test_trace(case: dict[str, Any], engine: str, mode: str) -> None:
     bank = CameraBank(MAP, {"wrist": LAYOUT}, case["capacity"], engine, mode)
     tickets = {}
@@ -178,7 +195,7 @@ def test_concurrent_reader(engine: str, mode: str) -> None:
 
 
 def test_replay(engine: str, mode: str) -> None:
-    from cosi.execution.camera_stress import replay
+    from cosi_experiments.camera_stress import replay
 
     row = replay(engine, mode, "pair", 8, True)
     assert row["verified"] == 16
@@ -192,9 +209,9 @@ def test_cancellation_keeps_pixels_until_callback_returns(
     from threading import Event
 
     from cosi.execution.streaming import InferenceWorker
-    from cosi.execution.stress import MS, SPACE
     from cosi.kernel.actions import JointTarget
     from cosi.kernel.observations import Job, Snapshot
+    from cosi_experiments.shared import MS, SPACE
 
     bank = CameraBank(MAP, {"wrist": LAYOUT}, 2, engine, mode)
     frame = Frame("wrist", 1, 1, 1, 0)

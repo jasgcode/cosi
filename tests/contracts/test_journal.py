@@ -1,4 +1,5 @@
 import json
+import os
 import select
 import sqlite3
 import subprocess
@@ -173,8 +174,25 @@ def run_case(
                 supervisor.observe(send(dict(op="advance", now_ns=now)))
 
 
-@pytest.mark.parametrize("backend", ["python", "rust"])
-@pytest.mark.parametrize("case", CASES, ids=lambda case: case["id"])
+def journal_backends(case: Message) -> tuple[str, ...]:
+    if (
+        os.getenv("COSI_FULL_MATRIX") == "1"
+        or "handoff" in case
+        or "run" in case
+        or case.get("crash") in ("released", "flushed")
+    ):
+        return ("python", "rust")
+    return ("python",)
+
+
+@pytest.mark.parametrize(
+    "case,backend",
+    [
+        pytest.param(case, backend, id=f"{case['id']}-{backend}")
+        for case in CASES
+        for backend in journal_backends(case)
+    ],
+)
 def test_journal(
     case: Message,
     backend: str,

@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 from tempfile import mkdtemp
 
-from cosi.execution.camera_stress import CONFIGS
+from cosi_experiments.camera_stress import CONFIGS
 
 PAIRS = 512
 
@@ -18,7 +18,7 @@ def main() -> None:
     for engine, mode in CONFIGS:
         name = f"{engine}-{mode}"
         args = ["--worker", engine, mode, "--scene", "pair", "--count", str(PAIRS)]
-        script = "src/cosi/execution/camera_stress.py"
+        script = "src/cosi_experiments/camera_stress.py"
         cpu = directory / f"{name}.json"
         calls = directory / f"{name}.out"
         runs = {

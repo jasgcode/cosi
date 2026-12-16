@@ -13,8 +13,8 @@ import pytest
 from cosi.execution.client import Message
 from cosi.execution.protocol import heartbeat, open_session
 from cosi.execution.simulation import Process, child, exchange
-from cosi.execution.stress import MS, SPACE
 from cosi.kernel.authorization import ExecutionLimits
+from cosi_experiments.shared import MS, SPACE
 
 RETIRE = dict(op="retire", session="load", resource="arm", generation=8)
 CANCEL = dict(op="cancel", session="load", resource="arm", generation=7, id=42)

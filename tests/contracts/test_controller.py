@@ -5,8 +5,8 @@ from hypothesis import strategies as st
 from cosi.execution.controller import Controller, Options
 from cosi.execution.pack import Config, Message
 from cosi.execution.protocol import open_session
-from cosi.execution.stress import SPACE
 from cosi.kernel.authorization import ExecutionLimits
+from cosi_experiments.shared import SPACE
 
 
 def bound(timeout: int = 0) -> Controller:

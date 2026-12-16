@@ -16,8 +16,6 @@ from cosi.execution.camera import CameraBank, Image, Layout
 from cosi.execution.client import Message
 from cosi.execution.protocol import encode
 from cosi.execution.simulation import simulation
-from cosi.execution.stream_stress import LIMITS, SESSION
-from cosi.execution.stress import MS, SECOND, SPACE, stats
 from cosi.kernel.actions import JointTarget
 from cosi.kernel.authorization import dispatch_check
 from cosi.kernel.observations import (
@@ -31,6 +29,8 @@ from cosi.kernel.observations import (
 )
 from cosi.kernel.resources import Cell, Interface, ResourceMap
 from cosi.kernel.step import Owned
+from cosi_experiments.shared import MS, SECOND, SPACE, stats
+from cosi_experiments.stream_setup import LIMITS, SESSION
 
 type Images = tuple[Image, ...]
 CONFIGS = list(product(("python", "rust"), ("copy", "borrow")))
@@ -334,7 +334,7 @@ def main() -> None:
             cmd = [
                 sys.executable,
                 "-m",
-                "cosi.execution.camera_stress",
+                "cosi_experiments.camera_stress",
                 "--worker",
                 engine,
                 mode,

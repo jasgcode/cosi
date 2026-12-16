@@ -6,36 +6,8 @@ from pathlib import Path
 from time import monotonic_ns, process_time_ns, sleep
 
 from cosi.execution.client import Exchange, Message
-from cosi.execution.protocol import encode, heartbeat
-from cosi.execution.stress import CELL, MS, SPACE, stats, worker
-from cosi.kernel.actions import JointTarget
-from cosi.kernel.authorization import AuthorizedCommand, ExecutionLimits, authorize
-
-LIMITS = ExecutionLimits(20 * MS, 100 * MS, MS)
-
-
-def submit(
-    send: Exchange, key: int, hold: int, limits: ExecutionLimits = LIMITS
-) -> str:
-    now = monotonic_ns()
-    decision = authorize(
-        CELL,
-        "A",
-        JointTarget(SPACE, (0, 0, 0), hold),
-        SPACE,
-        limits,
-        command_id=key,
-        now_ns=now,
-        expires_ns=now + limits.max_authorization_horizon_ns,
-    )
-    if not isinstance(decision, AuthorizedCommand):
-        raise RuntimeError(decision)
-    return send(dict(op="receive", command=encode(decision)))["event"]
-
-
-def pulse(send: Exchange, sequence: int) -> tuple[int, Message]:
-    issued = monotonic_ns()
-    return issued, send(heartbeat("load", "arm", 7, sequence, issued))
+from cosi_experiments.shared import MS, pulse, stats, submit, worker
+from cosi_experiments.shared import WATCHDOG_LIMITS as LIMITS
 
 
 def healthy(

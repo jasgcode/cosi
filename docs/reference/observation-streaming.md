@@ -34,7 +34,7 @@ pixi run --locked just stream --live --rates 120 --costs 20 --ms 2000 --drop-eve
 | latest | Take the newest unseen frame. Intermediate frames may go unused. |
 | history | Use the latest pair within two periods to extrapolate to inference completion. This changes the predictor as well as the input. |
 
-The [harness](../../src/cosi/execution/stream_stress.py) emits JSON lines. Scripted runs require identical summaries from both executors. Live runs use a Python capture thread, a simulated inference delay and an independent controller over persistent asynchronous IPC. Both runs use the same Python observation path. The live benchmark waits for each result in the trial driver. It does not measure a concurrent operator's response time.
+The [harness](../../src/cosi_experiments/stream_stress.py) emits JSON lines. Scripted runs require identical summaries from both executors. Live runs use a Python capture thread, a simulated inference delay and an independent controller over persistent asynchronous IPC. Both runs use the same Python observation path. The live benchmark waits for each result in the trial driver. It does not measure a concurrent operator's response time.
 
 Defaults are eight frames per source, 250 ms freshness, 1 ms delivery, a 1 ms hold and an 8 ms authorization horizon. These are experiment settings. The mock has no physical robot, camera images or learned model.
 
@@ -65,7 +65,7 @@ pixi run --locked just camera --scene dual --cost 300 --repeats 2
 pixi run --locked -e profile just camera-profile
 ```
 
-The [driver](../../src/cosi/execution/camera_stress.py) builds on the release extension. Each configuration runs in a fresh process. The second repetition reverses order. With `--count`, the driver compares the digest and counts for the same sequence across all four configurations. Live trials use synchronized synthetic sources, one capture thread, a simulated policy delay, one Python executor and the independent controller. Age starts at scheduled capture and ends at the recorded command start. The driver checks start IDs against the controller and requires the hold to fit in the 250 ms freshness window.
+The [driver](../../src/cosi_experiments/camera_stress.py) builds on the release extension. Each configuration runs in a fresh process. The second repetition reverses order. With `--count`, the driver compares the digest and counts for the same sequence across all four configurations. Live trials use synchronized synthetic sources, one capture thread, a simulated policy delay, one Python executor and the independent controller. Age starts at scheduled capture and ends at the recorded command start. The driver checks start IDs against the controller and requires the hold to fit in the 250 ms freshness window.
 
 | Scene | Input | Slots per source |
 | --- | --- | ---: |
@@ -78,4 +78,4 @@ The [driver](../../src/cosi/execution/camera_stress.py) builds on the release ex
 
 Fill time includes generation and the source checksum. Publication covers one image. Acquisition covers the entire selected set. The consumer checks each CRC after its delay. `--metadata` skips both CRCs and still fills, publishes and acquires the buffers. Check drops by cause, starts, refusals and age together. `peak_pinned_bytes` counts distinct slots held by consumers. RSS and CPU measurements cover the trial process, including Python, and exclude the executor and controller children.
 
-[Camera profiling](../../src/cosi/execution/camera_profile.py) replays 512 pairs per pass. Scalene samples all four paths. Callgrind counts instructions inside matching PyO3 methods for the two Rust configurations. Read the text reports in the printed directory under `target/profiles/`. Instruction counts depend on instrumentation and the memory copy implementation. Compare timing only in uninstrumented trials. These experiments exclude real cameras, device transfers, tensor conversion and learned inference.
+[Camera profiling](../../src/cosi_experiments/camera_profile.py) replays 512 pairs per pass. Scalene samples all four paths. Callgrind counts instructions inside matching PyO3 methods for the two Rust configurations. Read the text reports in the printed directory under `target/profiles/`. Instruction counts depend on instrumentation and the memory copy implementation. Compare timing only in uninstrumented trials. These experiments exclude real cameras, device transfers, tensor conversion and learned inference.

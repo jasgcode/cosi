@@ -7,10 +7,10 @@ import pytest
 from cosi.execution.client import Message
 from cosi.execution.protocol import Evidence, heartbeat, open_session
 from cosi.execution.simulation import freeze, simulation
-from cosi.execution.stress import CELL, MS, SPACE
 from cosi.kernel.authorization import ExecutionLimits
 from cosi.kernel.resources import confirm_retirement, handoff
 from cosi.kernel.step import RequestGrant, Revoke
+from cosi_experiments.shared import CELL, MS, SPACE
 
 SPACE_WIDE = replace(SPACE, max_hold_ns=120 * MS)
 SESSION = open_session(

@@ -7,12 +7,13 @@ import pytest
 
 from cosi.execution.client import Exchange, Message, executor
 from cosi.execution.protocol import open_session
-from cosi.execution.stress import measure, retirement, worker
 from cosi.kernel.actions import JointSpace, JointTarget
 from cosi.kernel.authorization import ExecutionLimits
 from cosi.kernel.resources import Cell, Interface, ResourceMap
 from cosi.kernel.step import Owned
 from cosi.supervisor import Supervisor
+from cosi_experiments.shared import worker
+from cosi_experiments.stress import measure, retirement
 
 MS = 1_000_000
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"

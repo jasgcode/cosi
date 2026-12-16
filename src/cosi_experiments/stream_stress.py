@@ -10,12 +10,11 @@ from threading import Event
 from time import monotonic_ns, process_time_ns, sleep
 
 from cosi.execution.client import Message, executor
-from cosi.execution.protocol import encode, open_session
+from cosi.execution.protocol import encode
 from cosi.execution.simulation import simulation
 from cosi.execution.streaming import InferenceWorker, ObservationBuffer
-from cosi.execution.stress import MS, SECOND, SPACE, stats
 from cosi.kernel.actions import JointTarget
-from cosi.kernel.authorization import AuthorizedCommand, ExecutionLimits, dispatch_check
+from cosi.kernel.authorization import AuthorizedCommand, dispatch_check
 from cosi.kernel.observations import (
     Frame,
     Job,
@@ -25,28 +24,10 @@ from cosi.kernel.observations import (
     authorize_proposal,
     prepare,
 )
-from cosi.kernel.resources import Cell, Interface, ResourceMap
-from cosi.kernel.step import Owned
+from cosi_experiments.shared import MS, SECOND, SPACE, stats
+from cosi_experiments.stream_setup import CELL, LIMITS, SESSION, target
 
 MODES = ("serial", "fifo", "latest", "history")
-CELL = Cell(
-    ResourceMap(
-        "stream",
-        (
-            Interface(SPACE.interface, "arm", "control"),
-            Interface("camera", "camera", "observe"),
-        ),
-        {"camera": frozenset(["A"])},
-    ),
-    {"arm": Owned("A", 7)},
-)
-LIMITS = ExecutionLimits(5 * MS, 8 * MS)
-SESSION = open_session("stream", 7, SPACE, LIMITS)
-
-
-def target(elapsed_ns: int) -> float:
-    phase = (elapsed_ns % 2_000_000_000) / 1_000_000_000
-    return 0.8 - 1.6 * abs(phase - 1.0)
 
 
 def extrapolate(points: tuple[tuple[int, float], ...], at_ns: int) -> float:

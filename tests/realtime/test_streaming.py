@@ -12,7 +12,6 @@ from hypothesis import strategies as st
 from cosi.execution.client import Message, executor
 from cosi.execution.protocol import encode, heartbeat, open_session
 from cosi.execution.streaming import InferenceWorker, ObservationBuffer
-from cosi.execution.stress import MS, SPACE
 from cosi.kernel.actions import JointTarget
 from cosi.kernel.authorization import AuthorizedCommand, ExecutionLimits, dispatch_check
 from cosi.kernel.observations import (
@@ -26,6 +25,7 @@ from cosi.kernel.observations import (
 )
 from cosi.kernel.resources import Cell, Interface, ResourceMap
 from cosi.kernel.step import Owned
+from cosi_experiments.shared import MS, SPACE
 
 CASES = json.loads(
     (Path(__file__).parents[1] / "fixtures/observations.json").read_text()

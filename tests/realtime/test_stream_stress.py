@@ -2,7 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from cosi.execution.stream_stress import extrapolate, target
+from cosi_experiments.stream_setup import target
+from cosi_experiments.stream_stress import extrapolate
 
 
 def test_target_reversals() -> None:
@@ -47,7 +48,7 @@ def test_extrapolate_temporal_behavior() -> None:
 
 @pytest.mark.parametrize("strategy", ["serial", "fifo", "latest", "history"])
 def test_replay_full_window(strategy: str) -> None:
-    from cosi.execution.stream_stress import Trial, replay
+    from cosi_experiments.stream_stress import Trial, replay
 
     row = replay(Trial(strategy, 60, 100, 3000, 250, 1), None)
     assert row["frames"] == 180
@@ -59,7 +60,7 @@ def test_replay_full_window(strategy: str) -> None:
 
 
 def test_replay_all_results_stale() -> None:
-    from cosi.execution.stream_stress import Trial, replay
+    from cosi_experiments.stream_stress import Trial, replay
 
     row = replay(Trial("latest", 60, 200, 3000, 100, 1), None)
     assert row["starts"] == 0
@@ -70,7 +71,7 @@ def test_replay_all_results_stale() -> None:
 
 @pytest.mark.parametrize("age,delay", [(104, 5), (250, 9)])
 def test_replay_delay_does_not_wedge_executor(age: int, delay: int) -> None:
-    from cosi.execution.stream_stress import Trial, replay
+    from cosi_experiments.stream_stress import Trial, replay
 
     row = replay(Trial("latest", 60, 100, 3000, age, delay), None)
     assert row["starts"] == 0
@@ -79,7 +80,7 @@ def test_replay_delay_does_not_wedge_executor(age: int, delay: int) -> None:
 
 @pytest.mark.parametrize("rust", [False, True])
 def test_live_trial(binary: Path, rust: bool) -> None:
-    from cosi.execution.stream_stress import Trial, live
+    from cosi_experiments.stream_stress import Trial, live
 
     row = live(Trial("latest", 120, 20, 500, 250, 1), binary if rust else None)
     assert row["frames"] + row["skipped_captures"] == 60
@@ -89,7 +90,7 @@ def test_live_trial(binary: Path, rust: bool) -> None:
 
 
 def test_history_allows_one_missed_frame_at_fractional_period() -> None:
-    from cosi.execution.stream_stress import Run, Trial
+    from cosi_experiments.stream_stress import Run, Trial
 
     trial = Trial("history", 120, 20, 1000, 250, 1)
     run = Run(trial, 0)

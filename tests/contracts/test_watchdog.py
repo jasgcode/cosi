@@ -8,8 +8,8 @@ from hypothesis import strategies as st
 from cosi.execution.client import Message, executor
 from cosi.execution.pack import Config, Pack
 from cosi.execution.protocol import heartbeat, open_session
-from cosi.execution.stress import SPACE
 from cosi.kernel.authorization import ExecutionLimits
+from cosi_experiments.shared import SPACE
 
 CASES = json.loads((Path(__file__).parents[1] / "fixtures/watchdog.json").read_text())
 SCOPE = dict(session="load", resource="arm", generation=7)

@@ -5,9 +5,9 @@ import pytest
 
 from cosi.execution.client import Message, executor
 from cosi.execution.protocol import encode, open_session
-from cosi.execution.stress import CELL, MS, SPACE
 from cosi.kernel.actions import JointTarget
 from cosi.kernel.authorization import AuthorizedCommand, ExecutionLimits, authorize
+from cosi_experiments.shared import CELL, MS, SPACE
 
 LIMITS = ExecutionLimits(5 * MS, 8 * MS, MS)
 CANCEL = dict(op="cancel", session="load", resource="arm", generation=7, id=42)

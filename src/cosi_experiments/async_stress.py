@@ -6,12 +6,12 @@ from pathlib import Path
 from time import monotonic_ns, process_time_ns, sleep
 
 from cosi.execution.client import Message
-from cosi.execution.controller_stress import usage
 from cosi.execution.protocol import open_session
 from cosi.execution.simulation import Simulation, freeze, simulation
-from cosi.execution.stress import MS, SPACE, check_finish, measure, wait_until
-from cosi.execution.watchdog_stress import LIMITS, pulse, submit
 from cosi.kernel.authorization import ExecutionLimits
+from cosi_experiments.shared import MS, SPACE, pulse, submit, usage, wait_until
+from cosi_experiments.shared import WATCHDOG_LIMITS as LIMITS
+from cosi_experiments.stress import check_finish, measure
 
 CONFIGS: tuple[tuple[str, bool], ...] = (
     ("python", False),

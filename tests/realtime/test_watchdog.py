@@ -6,8 +6,8 @@ import pytest
 
 from cosi.execution.client import Message, executor
 from cosi.execution.protocol import heartbeat, open_session
-from cosi.execution.stress import MS, SPACE
 from cosi.kernel.authorization import ExecutionLimits
+from cosi_experiments.shared import MS, SPACE
 
 
 @pytest.mark.parametrize("rust", [False, True])

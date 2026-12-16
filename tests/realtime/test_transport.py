@@ -13,8 +13,8 @@ import pytest
 from cosi.execution.client import Message
 from cosi.execution.protocol import open_session
 from cosi.execution.simulation import Process, child, exchange, freeze, simulation
-from cosi.execution.stress import MS, SPACE
 from cosi.kernel.authorization import ExecutionLimits
+from cosi_experiments.shared import MS, SPACE
 
 SESSION = open_session(
     "load", 7, SPACE, ExecutionLimits(20 * MS, 500 * MS), preempt_latency_ns=MS
