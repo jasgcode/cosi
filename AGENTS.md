@@ -1,6 +1,8 @@
 # COSI
 
-State which handoff sequence your change allows or prevents.
+State the allowed or forbidden handoff.
+
+For experiments, follow the [runbook](docs/agent.md).
 
 ## Development
 
@@ -13,7 +15,7 @@ State which handoff sequence your change allows or prevents.
 ## Verification
 
 - Run `pixi run --locked just quick` during edits.
-- Run `pixi run --locked just check` before every handoff and in CI.
+- Run `pixi run --locked just check` before handoff and in CI.
 - Also run `pixi run --locked just full-matrix` for backend or camera changes. It expands pytest coverage only.
 
 ## Review

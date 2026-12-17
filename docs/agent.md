@@ -1,0 +1,42 @@
+# Run and verify a study as an agent
+
+Use `cosi agent` for scripted studies with built-in policies. Use the [Python API](../README.md#run-a-python-experiment) for callbacks. To change COSI itself, follow [AGENTS.md](../AGENTS.md) and the [verification guide](../CONTRIBUTING.md#run-the-verification-suite).
+
+## Plan before launching
+
+From the repository root run `pixi install --locked` and enter `pixi shell`. An existing Python 3.14 environment with COSI installed also works. Use one writer per study. In Bash, create a fresh directory for the [matched handoff example](researcher.md).
+
+```bash
+study=$(mktemp -d) || exit 1
+cosi agent plan - --out "$study" <<'JSON'
+{
+  "policy": "follow",
+  "conditions": [
+    {"name": "confirmed", "successor": "follow"},
+    {"name": "lost", "successor": "follow", "drop_confirmation": true}
+  ],
+  "vary": ["drop_confirmation"]
+}
+JSON
+```
+
+Check exit status zero and parse stdout as JSON. Require `version == 1` and `ok == true` after each command. Stop on errors, missing JSON or unexpected versions. Preserve stderr and report the failing step and `error` when present.
+
+Save the plan’s `plan_id` and `directory`. For this example expect backend `python`, two planned episodes and only `drop_confirmation` in `vary`. Check the frozen `manifest.json` against the request before execution.
+
+## Run and inspect
+
+In the same shell, check each response before continuing.
+
+```bash
+cosi agent run "$study"
+cosi agent summarize "$study"
+```
+
+The second command reads existing evidence offline. Verify the two summaries agree. Report the plan ID, directory, planned and scored counts, termination counts, blocked handoffs, pair count and delta in radians. Expect two scored episodes, one blocked handoff and one matched pair with `lost-confirmed.delta_rad` equal to 0.5.
+
+## Recover without overwriting evidence
+
+- **Interrupted run.** Inspect `assignments.jsonl` and `episodes/`. Running the saved plan starts only assignments without attempt directories. Summarize to see incomplete attempts.
+- **Missing score.** Inspect `results.jsonl` for `termination`, `tracking_gap` and the affected episode ID. Keep unknown values distinct from zero.
+- **Retry.** Use [Python retry](reference/command-lifecycle.md#experiment-manifests) to preserve the original attempt. Changed settings require a fresh plan. Keep the run directory until the researcher has the artifacts.

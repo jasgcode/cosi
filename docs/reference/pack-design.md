@@ -1,0 +1,30 @@
+# Robot packs
+
+**Design proposal.** COSI currently runs scripted experiments on Python and Rust mocks. The first external integration targets read-only UR7e joint observations on ROS 2 Lyrical.
+
+## What should a pack know?
+
+A study requests six named joint positions in radians. A lab selects one arm. A pack translates the deployment’s native data into the study’s representation. COSI decides whether the available evidence meets the study’s requirements.
+
+| Input | Owner | Example |
+| --- | --- | --- |
+| Description | Pack author | Version, joint names and order, units, observation schema |
+| Deployment | Lab | Expected arm, namespace, prefix, source and calibration reference |
+| Requirements | Researcher | Position samples with a known source, optionally a verified capture age |
+| Capability snapshot | Adapter | Observed publisher identity, joint names, clock and available measurements |
+
+## Bind one observer
+
+1. Check reader permission. An observer needs no control grant.
+2. Probe one unambiguous source with a bounded wait. Buffer the first complete sample.
+3. Compare the declared schema and observed source with the deployment and requirements. Reject missing capabilities with a specific reason.
+4. Record the resolved binding or setup failure against the attempt. Preserve the original experiment definition.
+5. Deliver the buffered sample once. Match subsequent positions by joint name, including the configured prefix. Interrupt the attempt on a publisher change.
+
+Keep the six values in one sample with source identity, source timestamp, clock domain and local receipt time. Only compute capture age across clocks with a verified mapping. Preserve missing measurements as gaps.
+
+## Check compatibility
+
+Use recorded samples to test permutations, missing joints, duplicate names, nonfinite values, timeouts and source changes. Then compare against the [official driver’s mock hardware](https://docs.universal-robots.com/Universal_Robots_ROS_Documentation/lyrical/doc/ur_robot_driver/ur_robot_driver/doc/usage/startup.html). Label each source in the evidence.
+
+A [ROS trajectory point](https://github.com/ros2/common_interfaces/blob/lyrical/trajectory_msgs/msg/JointTrajectoryPoint.msg) specifies when to arrive. COSI’s [bounded target](command-lifecycle.md#bounded-execution) specifies how long to hold. Refuse a hold on a trajectory-only interface. An idle-looking sample cannot prove old commands have retired. See [handoff rules](../implementation-decision-tree.md#start-with-the-handoff).
