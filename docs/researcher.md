@@ -23,6 +23,7 @@ study = Experiment(
 result = run(study)
 root = Path(result["directory"])
 print(root, result["comparisons"]["lost-confirmed"])
+assert result["comparisons"]["lost-confirmed"] == {"pairs": 1, "delta_rad": 0.5}
 assert summarize(root) == result
 
 for line in (root / "results.jsonl").read_text().splitlines():

@@ -31,6 +31,7 @@ study = Experiment(
 )
 result = run(study, policies={"lab-v1": follow})
 print(result["comparisons"]["switch-stay"])
+assert result["comparisons"]["switch-stay"] == {"pairs": 2, "delta_rad": -0.09375}
 assert summarize(result["directory"]) == result
 ```
 

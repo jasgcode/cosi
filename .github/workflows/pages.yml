@@ -1,24 +1,30 @@
-name: Publish documentation
+name: Documentation site
 
 on:
   push:
     branches: [main]
-    paths:
+    paths: &site-paths
       - docs/**
       - packs/**/README.md
       - README.md
       - CONTRIBUTING.md
       - .github/workflows/pages.yml
+  pull_request:
+    paths: *site-paths
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: github-pages
-  cancel-in-progress: false
+  group: github-pages-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  examples:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    uses: ./.github/workflows/docs-examples.yml
+
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -35,13 +41,14 @@ jobs:
         working-directory: docs/site
         env:
           COSI_DOCS_URL: https://jasgcode.github.io/cosi/
-      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf
+      - if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf
         with:
           path: docs/site/dist
 
   deploy:
-    if: github.ref == 'refs/heads/main'
-    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [build, examples]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

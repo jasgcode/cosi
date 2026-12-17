@@ -1,0 +1,33 @@
+name: Documentation examples
+
+on:
+  pull_request:
+    paths:
+      - src/cosi/**
+      - packs/**
+      - docs/**/*.md
+      - docs/check_examples.py
+      - README.md
+      - pyproject.toml
+      - pixi.toml
+      - pixi.lock
+      - justfile
+      - .github/workflows/docs-examples.yml
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  examples:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e
+        with:
+          pixi-version: v0.76.1
+          run-install: false
+      - run: pixi run --locked just docs-examples

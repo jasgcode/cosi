@@ -122,8 +122,32 @@ After a squash merge, fetch origin and start the next change from `main@origin`.
 
 - Keep independent work on separate short-lived branches or bookmarks. Link prerequisite PRs. Preserve other contributors’ changes.
 - Review the full diff against its intended base. Report the behavior change, evidence, untested cases and remaining risks.
+- Identify the [affected guides](#documentation-ownership) and verified examples, or explain why the guides still apply.
 - Ask an independent reviewer to try to break the claim. Address findings in the same PR and rerun the checks on the final revision.
 - Obtain human approval for changes to authority, timing guarantees, recovery or public contracts. Default to squash merging after review and passing checks. Confirm authorization before pushing, opening a PR or merging.
+
+## Documentation ownership
+
+The author of a behavior change updates the affected guides in the same change. Explain what a researcher or agent should do differently and how to check the result. Leave unrelated pages alone. For an internal refactor, a short explanation in the PR is enough if usage and guarantees stay the same.
+
+| When you change | Review and update |
+| --- | --- |
+| Installation or dependencies | [Getting started](docs/index.md) and the [README](README.md) |
+| Python API, scoring or evidence | [Python example](README.md#run-a-python-experiment), [matched study](docs/researcher.md) and [reference](docs/reference/command-lifecycle.md) |
+| CLI flags, output or recovery | [Agent runbook](docs/agent.md) |
+| Robot observations or capabilities | The pack README and [pack design](docs/reference/pack-design.md) |
+| Architecture or guarantees | [Architecture](docs/architecture.md) and the relevant [decision record](docs/decisions/) |
+| Milestones or integration status | [Implementation decision tree](docs/implementation-decision-tree.md) |
+
+Run changed examples and report the result or any untested prerequisites. Keep claims about scripted, simulated and physical results distinct.
+
+## Documentation checks
+
+Run `pixi run --locked just docs-examples` for example or API changes. It uses the Python environment alone. The [checks](docs/check_examples.py) run selected Markdown blocks in temporary directories, including the agent CLI and recorded UR7e replay. Add new runnable examples there and assert an observable result. Review the commands before running examples from an unfamiliar branch. Keep live hardware and installation steps manual.
+
+Run `pixi run --locked just docs-check` for guide or site changes. It also builds Starlight and checks links. Both commands stay separate from `quick`, `check` and `full-matrix`.
+
+Pull requests touching the guides or site get a preview build without publishing. Changes to Python or pack code also exercise the examples without requiring a site build. On `main`, the [Pages workflow](.github/workflows/pages.yml) requires the examples and site build to pass before deploying.
 
 ## Code style
 

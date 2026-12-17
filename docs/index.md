@@ -26,6 +26,8 @@ from cosi.experiments import run, summarize
 result = run()
 print(result["directory"])
 print(result["scored"], result["conditions"]["stay"]["mae_rad"])
+assert result["scored"] == 1
+assert result["conditions"]["stay"]["mae_rad"] == 0.325
 assert summarize(result["directory"]) == result
 ```
 

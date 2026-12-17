@@ -109,6 +109,11 @@ docs-build: _docs-deps
     pixi exec -s nodejs=24 -- npm --prefix docs/site run build
     test -s docs/site/dist/index.html
 
+docs-examples:
+    python -m pytest -q docs/check_examples.py
+
+docs-check: docs-examples docs-build
+
 docs: docs-build
     pixi exec -s nodejs=24 -- npm --prefix docs/site run preview -- --host 127.0.0.1 --port 8793
 
