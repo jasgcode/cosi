@@ -9,19 +9,20 @@ quick:
         tests/contracts/test_replay.py tests/contracts/test_experiment.py::test_plan
 
 format:
-    ruff check --select I --fix src performance tests
-    ruff format src performance tests
+    ruff check --select I --fix src performance packs tests
+    ruff format src performance packs tests
     cargo fmt --all
 
 lint:
-    ruff format --check src performance tests
-    ruff check src performance tests
+    ruff format --check src performance packs tests
+    ruff check src performance packs tests
 
 types:
-    ty check --error-on-warning src performance tests
+    ty check --error-on-warning src performance packs tests
 
 boundaries:
     tach check --exact
+    tach check-external
 
 rust:
     cargo fmt --all -- --check

@@ -2,6 +2,8 @@
 
 Use `cosi agent` for scripted studies with built-in policies. Use the [Python API](../README.md#run-a-python-experiment) for callbacks. To change COSI itself, follow [AGENTS.md](../AGENTS.md) and the [verification guide](../CONTRIBUTING.md#run-the-verification-suite).
 
+For the [UR7e observation pack](../packs/ur7e/README.md), run `pixi run --locked just test tests/contracts/test_ur7e.py`. The CLI below uses scripted mocks only.
+
 ## Plan before launching
 
 From the repository root run `pixi install --locked` and enter `pixi shell`. An existing Python 3.14 environment with COSI installed also works. Use one writer per study. In Bash, create a fresh directory for the [matched handoff example](researcher.md).

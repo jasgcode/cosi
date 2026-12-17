@@ -202,7 +202,9 @@ flowchart TD
 - **Robot or simulator.** Check the configured pack's capabilities against the trial. Add a pack only for missing backend support.
 - **Executor.** Measure the time to the last old effect under load. Compare it with the trial's required bound before choosing a native implementation.
 
-Start with the mock, then test a simulator pack. Check a ROS 2 or hardware pack separately. If the controller can start queued work after the pack loses control, changing languages cannot close that gap.
+For read-only integration, start with the [UR7e pack](../packs/ur7e/README.md) and [binding checks](reference/pack-design.md). Test source continuity on Lyrical before claiming driver compatibility.
+
+For motion, start with the mock, then test a simulator pack. Check a ROS 2 or hardware pack separately. If the controller can start queued work after the pack loses control, changing languages cannot close that gap.
 
 ## When can request 42 start?
 

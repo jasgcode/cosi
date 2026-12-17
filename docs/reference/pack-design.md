@@ -1,6 +1,8 @@
 # Robot packs
 
-**Design proposal.** COSI currently runs scripted experiments on Python and Rust mocks. The first external integration targets read-only UR7e joint observations on ROS 2 Lyrical.
+**Current prototype.** The optional [UR7e pack](../../packs/ur7e/README.md) reads six joint positions from captured messages. It checks access and source continuity. The ROS capture helper targets Lyrical. The experiment runner still uses the Python and Rust mocks.
+
+**Design direction.** Shared capability resolution, automatic recording of bindings and hardware conformance remain proposed.
 
 ## What should a pack know?
 
