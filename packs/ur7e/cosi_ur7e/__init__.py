@@ -8,6 +8,7 @@ from cosi.kernel.authorization import uint
 from cosi.kernel.resources import Cell, check_access
 
 type Packet = Mapping[str, Any]
+RMW_SEQUENCE_UNSUPPORTED = 2**64 - 1
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,6 +34,9 @@ class JointSample:
     source_ns: int
     clock_id: str
     received_ns: int
+    publication_sequence_number: int | None = None
+    reception_sequence_number: int | None = None
+    publication_gap: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,7 +70,7 @@ def _position(value: object) -> float:
     return angle
 
 
-def _decode(row: Packet, topic: str, expected: tuple[str, ...]) -> JointSample:
+def _check_source(row: Packet, topic: str, previous: JointSample | None) -> None:
     if row.get("topic") != topic:
         raise ValueError("unexpected topic")
     if type(row.get("publishers")) is not int or row["publishers"] != 1:
@@ -78,6 +82,17 @@ def _decode(row: Packet, topic: str, expected: tuple[str, ...]) -> JointSample:
     for key in ("source_ns", "received_ns"):
         if not uint(row.get(key)):
             raise ValueError(f"invalid {key}")
+    if previous is None:
+        return
+    if row["source_id"] != previous.source_id or row["clock_id"] != previous.clock_id:
+        raise ValueError("observation source or clock changed")
+    if row["received_ns"] < previous.received_ns:
+        raise ValueError("receipt clock regressed")
+    if row["source_ns"] < previous.source_ns:
+        raise ValueError("source clock regressed")
+
+
+def _positions(row: Packet, expected: tuple[str, ...]) -> tuple[float, ...]:
     names, positions = row.get("names"), row.get("positions")
     if not isinstance(names, (list, tuple)) or not isinstance(positions, (list, tuple)):
         raise ValueError("missing joint arrays")
@@ -94,26 +109,48 @@ def _decode(row: Packet, topic: str, expected: tuple[str, ...]) -> JointSample:
         arm[name] = _position(value)
     if missing := [name for name in expected if name not in arm]:
         raise ValueError(f"missing joints {missing}")
-    return JointSample(
-        tuple(arm[name] for name in expected),
-        row["source_id"],
-        row["source_ns"],
-        row["clock_id"],
-        row["received_ns"],
-    )
+    return tuple(arm[name] for name in expected)
 
 
-def _remaining(
-    rows: Iterator[Packet], binding: Binding, expected: tuple[str, ...], last: int
+def _sequence(row: Packet, key: str) -> int | None:
+    value = row.get(key)
+    if value is None:
+        return None
+    if not uint(value):
+        raise ValueError(f"invalid {key}")
+    return None if value == RMW_SEQUENCE_UNSUPPORTED else value
+
+
+def _samples(
+    rows: Iterable[Packet], topic: str, expected: tuple[str, ...]
 ) -> Iterator[JointSample]:
+    previous = None
+    last_publication = None
     for row in rows:
-        sample = _decode(row, binding.topic, expected)
-        if (sample.source_id, sample.clock_id) != (binding.source_id, binding.clock_id):
-            raise ValueError("observation source or clock changed")
-        if sample.received_ns < last:
-            raise ValueError("receipt clock regressed")
-        last = sample.received_ns
-        yield sample
+        _check_source(row, topic, previous)
+        publication = _sequence(row, "publication_sequence_number")
+        gap = None
+        if publication is not None:
+            if last_publication is not None and publication <= last_publication:
+                raise ValueError("publication sequence did not advance")
+            if (
+                previous is not None
+                and previous.publication_sequence_number is not None
+            ):
+                gap = publication - previous.publication_sequence_number - 1
+            last_publication = publication
+
+        previous = JointSample(
+            positions_rad=_positions(row, expected),
+            source_id=row["source_id"],
+            source_ns=row["source_ns"],
+            clock_id=row["clock_id"],
+            received_ns=row["received_ns"],
+            publication_sequence_number=publication,
+            reception_sequence_number=_sequence(row, "reception_sequence_number"),
+            publication_gap=gap,
+        )
+        yield previous
 
 
 @dataclass(frozen=True, slots=True)
@@ -157,9 +194,9 @@ class UR7e:
         if missing := set(require).difference(description.capabilities):
             raise ValueError(f"unsupported capabilities: {sorted(missing)}")
         expected = tuple(self.prefix + name for name in description.joints)
-        rows = iter(source)
+        samples = _samples(source, self.topic, expected)
         try:
-            first = _decode(next(rows), self.topic, expected)
+            first = next(samples)
         except StopIteration as error:
             raise TimeoutError("no joint sample available") from error
         binding = Binding(
@@ -173,5 +210,4 @@ class UR7e:
             first.source_id,
             first.clock_id,
         )
-        rest = _remaining(rows, binding, expected, first.received_ns)
-        return Observations(binding, chain((first,), rest))
+        return Observations(binding, chain((first,), samples))

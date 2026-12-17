@@ -1,6 +1,6 @@
 # Robot packs
 
-**Current prototype.** The optional [UR7e pack](../../packs/ur7e/README.md) reads six joint positions from captured messages. It checks access and source continuity. The ROS capture helper targets Lyrical. The experiment runner still uses the Python and Rust mocks.
+**Current prototype.** The optional [UR7e pack](../../packs/ur7e/README.md) reads six joint positions from captured messages. It checks access, stops on clock regressions and [reports gaps between numbered publications](../../packs/ur7e/README.md#reading-continuity). The ROS capture helper targets Lyrical. The experiment runner still uses the Python and Rust mocks.
 
 **Design direction.** Shared capability resolution, automatic recording of bindings and hardware conformance remain proposed.
 

@@ -28,7 +28,9 @@ def packet(
         clock_id="ros",
         received_ns=received_ns,
         names=list(message.name),
-        positions=list(message.position),
+        positions=[value if isfinite(value) else None for value in message.position],
+        publication_sequence_number=info.get("publication_sequence_number"),
+        reception_sequence_number=info.get("reception_sequence_number"),
     )
 
 

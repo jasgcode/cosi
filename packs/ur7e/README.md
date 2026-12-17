@@ -58,15 +58,27 @@ path = Path(input("Capture path: "))
 with path.open() as source:
     stream = pack.bind(cell, "C", map(json.loads, source))
     for sample in stream.samples:
-        print(sample.received_ns, sample.positions_rad)
+        print(sample.received_ns, sample.positions_rad, sample.publication_gap)
 ```
 
 Set `UR7e(topic="/cell/joint_states", prefix="arm_")` for a namespaced topic with prefixed joints. The prefix applies to joint names only. Preserve the ROS header time and local monotonic callback time separately. The publisher ID tracks continuity within the capture. It cannot authenticate a physical arm or establish clock synchronization.
 
+## Reading continuity
+
+Capture counts delivered messages. The pack checks each row as you consume the stream. A sample carries the optional ROS `publication_sequence_number` and `reception_sequence_number`. Only the [publisher counter](https://github.com/ros2/rmw/blob/lyrical/rmw/include/rmw/types.h#L607-L628) determines `publication_gap`.
+
+| Consecutive publication numbers | Gap | Interpretation |
+| --- | --- | --- |
+| 10, 11 | `0` | The two publications were consecutive. |
+| 10, 15 | `4` | Four intervening publications are absent from this recording. |
+| Either row lacks a publication number | `None` | Continuity is unknown. |
+
+The first sample has no previous row, so its gap is `None`. Older recordings without counters still work. A gap preserves the next valid sample and identifies missing evidence. It cannot tell you where the loss happened.
+
+If a known publication number repeats or decreases, including at rollover, iteration ends with `ValueError`. The same applies if source or receipt time moves backwards. Equal timestamps are allowed. Preserve the raw recording and start a new binding for a new clock epoch.
+
 ## Compatibility and limits
 
-The order follows the [arm_primitives UR7e configuration](https://github.com/jasgcode/arm_primitives/blob/30b61e2afd497c3017266611c8403b3abd5e3848/arm_primitives/config/arms/ur7e.yaml). Take all six values from one [JointState](https://github.com/ros2/common_interfaces/blob/lyrical/sensor_msgs/msg/JointState.msg). A partial update cannot fill a joint from a previous message. The decoder ignores extra gripper joints. The capture helper serializes all positions, so a nonfinite gripper value can still abort the recording.
-
-A stable publisher ID does not prove that every publication arrived. The helper counts delivered messages and omits publication sequence numbers. Binding checks that receipt time never goes backwards. Inspect source timestamps separately before aligning a recording with another stream, especially across simulator resets.
+The order follows the [arm_primitives UR7e configuration](https://github.com/jasgcode/arm_primitives/blob/30b61e2afd497c3017266611c8403b3abd5e3848/arm_primitives/config/arms/ur7e.yaml). Take all six values from one [JointState](https://github.com/ros2/common_interfaces/blob/lyrical/sensor_msgs/msg/JointState.msg). A partial update cannot fill a joint from a previous message. The decoder ignores extra gripper joints. Capture writes nonfinite positions as JSON `null` to preserve joint alignment. A missing or nonfinite value for any required arm joint still fails validation.
 
 The target is ROS 2 Lyrical. A local ROS Rolling test used synthetic messages. Validation against Lyrical, the official driver’s mock hardware and a physical UR7e remains open. Run `pixi run --locked just test tests/contracts/test_ur7e.py` for offline coverage. See the [pack design](../../docs/reference/pack-design.md) for the proposed integration boundary.
