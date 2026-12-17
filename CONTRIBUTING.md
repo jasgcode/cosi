@@ -134,6 +134,16 @@ Apply the `no-comments` skill to changed code before handoff. If unavailable, ap
 - Limit comments to brief public API contracts, verified external constraints, essential issue or RFC links and required legal notices. Preserve necessary tool directives.
 - Limit lint suppressions to verified false positives or style rules. Never suppress correctness or safety diagnostics.
 
+## Build the documentation site
+
+Edit the [getting started guide](docs/index.md) or its linked Markdown files. The chapter list lives in `docs/site/build.py`. From the project root, use [uv](https://docs.astral.sh/uv/) to build a standalone manual with isolated documentation dependencies.
+
+```sh
+uv run --no-project --with markdown-it-py==3.0.0 --with pygments==2.17.2 python docs/site/build.py
+```
+
+Open `target/docs/index.html` directly or serve that directory with `python -m http.server --bind 127.0.0.1 --directory target/docs`. Check the changed examples and section links before sharing a fresh build.
+
 ## Maintain the toolchain
 
 Keep shared commands in the [justfile](justfile). For dependency changes, edit [pixi.toml](pixi.toml), run `pixi install` and review the [lockfile](pixi.lock) diff. For a native TLX upgrade, update the archive version and checksum in the [README](README.md#check-the-handoff) and [CI workflow](.github/workflows/check.yml) together with the executable digest in the justfile. Keep verification Java-free and rerun all six controls.

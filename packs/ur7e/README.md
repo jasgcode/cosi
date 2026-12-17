@@ -65,6 +65,8 @@ Set `UR7e(topic="/cell/joint_states", prefix="arm_")` for a namespaced topic wit
 
 ## Compatibility and limits
 
-The order follows the [arm_primitives UR7e configuration](https://github.com/jasgcode/arm_primitives/blob/30b61e2afd497c3017266611c8403b3abd5e3848/arm_primitives/config/arms/ur7e.yaml). Take all six values from one [JointState](https://github.com/ros2/common_interfaces/blob/lyrical/sensor_msgs/msg/JointState.msg). A partial update cannot fill a joint from a previous message. Extra gripper joints are ignored.
+The order follows the [arm_primitives UR7e configuration](https://github.com/jasgcode/arm_primitives/blob/30b61e2afd497c3017266611c8403b3abd5e3848/arm_primitives/config/arms/ur7e.yaml). Take all six values from one [JointState](https://github.com/ros2/common_interfaces/blob/lyrical/sensor_msgs/msg/JointState.msg). A partial update cannot fill a joint from a previous message. The decoder ignores extra gripper joints. The capture helper serializes all positions, so a nonfinite gripper value can still abort the recording.
+
+A stable publisher ID does not prove that every publication arrived. The helper counts delivered messages and omits publication sequence numbers. Binding checks that receipt time never goes backwards. Inspect source timestamps separately before aligning a recording with another stream, especially across simulator resets.
 
 The target is ROS 2 Lyrical. A local ROS Rolling test used synthetic messages. Validation against Lyrical, the official driver’s mock hardware and a physical UR7e remains open. Run `pixi run --locked just test tests/contracts/test_ur7e.py` for offline coverage. See the [pack design](../../docs/reference/pack-design.md) for the proposed integration boundary.
