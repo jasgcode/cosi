@@ -102,6 +102,19 @@ controls: verify-tlx
     expect_violation NoGrantAfterStaleRefusal -config spec/Handoff.cfg -inv NoGrantAfterStaleRefusal
     expect_violation NoExpiryDuringTransfer -config spec/Handoff.cfg -inv NoExpiryDuringTransfer
 
+_docs-deps:
+    @test -x docs/site/node_modules/.bin/astro && test docs/site/node_modules/.package-lock.json -nt docs/site/package-lock.json || pixi exec -s nodejs=24 -- npm --prefix docs/site ci --no-audit --no-fund
+
+docs-build: _docs-deps
+    pixi exec -s nodejs=24 -- npm --prefix docs/site run build
+    test -s docs/site/dist/index.html
+
+docs: docs-build
+    pixi exec -s nodejs=24 -- npm --prefix docs/site run preview -- --host 127.0.0.1 --port 8793
+
+docs-dev: _docs-deps
+    pixi exec -s nodejs=24 -- npm --prefix docs/site run dev -- --host 127.0.0.1
+
 profile:
     @test "${PIXI_ENVIRONMENT_NAME:-}" = profile || { echo 'Run pixi run --locked -e profile just profile' >&2; exit 1; }
     cargo build --locked --quiet --release -p cosi-executor

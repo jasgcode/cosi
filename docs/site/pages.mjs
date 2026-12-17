@@ -1,0 +1,33 @@
+const groups = {
+  "Start here": [
+    ["Getting started", "index", "docs/index.md"],
+    ["Compare two handoffs", "handoff", "docs/researcher.md"],
+    ["Python experiments", "python", "README.md"],
+    ["Agent CLI", "agent", "docs/agent.md"],
+  ],
+  "Robot packs": [
+    ["UR7e observations", "ur7e", "packs/ur7e/README.md"],
+    ["Pack design", "packs", "docs/reference/pack-design.md"],
+  ],
+  "System design": [
+    ["Architecture", "architecture", "docs/architecture.md"],
+    ["Command lifecycle", "lifecycle", "docs/reference/command-lifecycle.md"],
+    ["Streaming observations", "streaming", "docs/reference/observation-streaming.md"],
+    ["Implementation decisions", "decisions", "docs/implementation-decision-tree.md"],
+  ],
+  "Engineering decisions": [
+    ["One supervisor per cell", "decisions/supervisor", "docs/decisions/0001-modular-monolith.md"],
+    ["Replayable decisions", "decisions/kernel", "docs/decisions/0002-pure-decision-kernel.md"],
+    ["Realtime evaluation", "decisions/realtime", "docs/decisions/0003-realtime-first.md"],
+  ],
+  Development: [["Contributing", "contributing", "CONTRIBUTING.md"]],
+}
+
+export const pages = new Map(
+  Object.values(groups).flat().map(([, slug, file]) => [file, slug]),
+)
+
+export const sidebar = Object.entries(groups).map(([label, items]) => ({
+  label,
+  items: items.map(([label, slug]) => ({ label, slug })),
+}))

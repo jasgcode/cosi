@@ -136,13 +136,19 @@ Apply the `no-comments` skill to changed code before handoff. If unavailable, ap
 
 ## Build the documentation site
 
-Edit the [getting started guide](docs/index.md) or its linked Markdown files. The chapter list lives in `docs/site/build.py`. From the project root, use [uv](https://docs.astral.sh/uv/) to build a standalone manual with isolated documentation dependencies.
+Edit the [getting started guide](docs/index.md) or the relevant package guide directly. [Astro Starlight](https://starlight.astro.build/) reads the same Markdown as GitHub. Add new guides to [the navigation](docs/site/pages.mjs). Keep the first heading as the title and use repository-relative links.
 
-```sh
-uv run --no-project --with markdown-it-py==3.0.0 --with pygments==2.17.2 python docs/site/build.py
-```
+From the repository root, choose one command. Pixi supplies Node 24 separately on demand. The first run installs the locked site dependencies in `docs/site/`.
 
-Open `target/docs/index.html` directly or serve that directory with `python -m http.server --bind 127.0.0.1 --directory target/docs`. Check the changed examples and section links before sharing a fresh build.
+| Command | Purpose |
+| --- | --- |
+| `pixi run --locked just docs` | Build and read the searchable site at `http://127.0.0.1:8793/`. |
+| `pixi run --locked just docs-dev` | Preview edits with live reload. Full-text search needs a built site. |
+| `pixi run --locked just docs-build` | Validate links and write the static site to `docs/site/dist/`. |
+
+Stop a foreground server with Ctrl+C. Astro can start in the background for coding agents. Stop that preview with `pixi exec -s nodejs=24 -- npm --prefix docs/site run preview -- stop` or substitute `dev` for the editing server.
+
+Check changed examples against the local package. Site checks are separate from the runtime verification suite. The recipes serve locally without publishing.
 
 ## Maintain the toolchain
 

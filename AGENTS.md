@@ -16,11 +16,11 @@ For experiments, follow the [runbook](docs/agent.md).
 
 - Run `pixi run --locked just quick` during edits.
 - Run `pixi run --locked just check` before handoff and in CI.
-- Also run `pixi run --locked just full-matrix` for backend or camera changes. It expands pytest coverage only.
+- Backend or camera changes require `pixi run --locked just full-matrix` (pytest only).
 
 ## Review
 
 - Follow the [jj workflow](CONTRIBUTING.md). Preserve others’ edits.
-- One behavior per PR. [Test first](CONTRIBUTING.md#test-a-behavior-change-first). Update docs.
+- One behavior per PR. [Test first](CONTRIBUTING.md#test-a-behavior-change-first). Update relevant Markdown. Skip `docs/site/` unless changing the site.
 - Get human approval for authority, timing guarantees, recovery or public contract changes.
 - Push, publish or merge only with user authorization.
