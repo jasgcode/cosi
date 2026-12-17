@@ -148,7 +148,7 @@ From the repository root, choose one command. Pixi supplies Node 24 separately o
 
 Stop a foreground server with Ctrl+C. Astro can start in the background for coding agents. Stop that preview with `pixi exec -s nodejs=24 -- npm --prefix docs/site run preview -- stop` or substitute `dev` for the editing server.
 
-Check changed examples against the local package. Site checks are separate from the runtime verification suite. The recipes serve locally without publishing.
+Check changed examples against the local package. Site checks are separate from the runtime verification suite. The recipes serve locally without publishing. Changes to the guides or site on `main` trigger the [Pages workflow](.github/workflows/pages.yml). It builds the [public manual](https://jasgcode.github.io/cosi/) with `COSI_DOCS_URL=https://jasgcode.github.io/cosi/` and deploys only `docs/site/dist/`.
 
 ## Maintain the toolchain
 

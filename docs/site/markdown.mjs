@@ -7,7 +7,7 @@ import { pages } from './pages.mjs'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 
-export function repositoryMarkdown() {
+export function repositoryMarkdown({ base }) {
   return (tree, file) => {
     const page = pages.get(relative(root, file.path))
     if (!page) return
@@ -22,7 +22,7 @@ export function repositoryMarkdown() {
       if (!existsSync(path)) file.fail('Missing repository file ' + source, node)
       const slug = pages.get(source)
       if (slug) {
-        const route = slug === 'index' ? '/' : '/' + slug + '/'
+        const route = slug === 'index' ? base : base + slug + '/'
         node.url = hash ? route + '#' + hash : route
       } else {
         node.data = { hName: 'span', hProperties: { title: source } }

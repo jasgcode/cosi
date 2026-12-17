@@ -4,9 +4,11 @@ COSI lets you study how agents share a robot. Run a scripted handoff, inspect wh
 
 ## Install COSI
 
-Use a checkout containing `src/cosi/experiments` and Python 3.14. From the project root, create an isolated environment and install the local package.
+Start with Git and Python 3.14. Clone the [COSI repository](https://github.com/jasgcode/cosi) and install the package in an isolated environment. If you already have a checkout, skip the first two commands and work from the project root.
 
 ```bash
+git clone https://github.com/jasgcode/cosi.git
+cd cosi
 python3.14 -m venv .venv
 source .venv/bin/activate
 python -m pip install .

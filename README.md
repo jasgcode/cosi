@@ -4,7 +4,7 @@ COSI explores how multiple agents can share one robot while the world keeps movi
 
 **Timing limits.** COSI is a research supervisor. Its Realtime setting keeps the world clock running while agents think. Agent responses and SQLite writes can miss deadlines. A slow commit can also delay revocation. Keep time-critical control and stopping independent of the supervisor. See [how to choose a journal writer](docs/reference/command-lifecycle.md#choosing-a-journal-writer).
 
-[Getting started](docs/index.md) · [Run the local docs site](CONTRIBUTING.md#build-the-documentation-site) · [Compare two handoffs in Python](docs/researcher.md) · [Run a study as an agent](docs/agent.md) · [Read UR7e joint observations](packs/ur7e/README.md) · [Explore the pack design](docs/reference/pack-design.md)
+**[Documentation](https://jasgcode.github.io/cosi/)** · [Getting started](docs/index.md) · [Compare two handoffs in Python](docs/researcher.md) · [Run a study as an agent](docs/agent.md) · [Read UR7e joint observations](packs/ur7e/README.md) · [Explore the pack design](docs/reference/pack-design.md)
 
 ## Run a Python experiment
 
