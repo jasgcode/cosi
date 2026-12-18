@@ -1,5 +1,6 @@
 from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
+from math import isfinite
 from threading import current_thread
 from time import monotonic_ns
 from typing import Protocol
@@ -33,6 +34,16 @@ class Submission:
 
 
 type RequestInput = Submission | Proposal | RequestGrant
+
+
+def _recorded_input(content: RequestInput, outcome: str) -> Message:
+    data = asdict(content)
+    if isinstance(content, Proposal) and outcome != "approved":
+        for frame in data["job"]["snapshot"]["frames"]:
+            value = frame["value"]
+            if isinstance(value, float) and not isfinite(value):
+                frame["value"] = {"nonfinite": str(value)}
+    return data
 
 
 @dataclass(frozen=True, slots=True)
@@ -201,7 +212,9 @@ class Supervisor:
         )
         self._record(
             event,
-            input=asdict(content) if self._journal is not None else None,
+            input=_recorded_input(content, reply.outcome)
+            if self._journal is not None
+            else None,
             command=encode(command)
             if self._journal is not None and command is not None
             else None,
@@ -294,8 +307,8 @@ class Supervisor:
             and not uint(state.target_generation)
         ):
             blocked = Transferring(successor, state.target_generation - 1, "blocked")
-            self._cell = Cell(
-                self._cell.resources, {**self._cell.ownership, resource: blocked}
+            self._cell = replace(
+                self._cell, ownership={**self._cell.ownership, resource: blocked}
             )
             outcome = "generation_exhausted"
         if self._journal is not None and self._journal.failed:

@@ -48,10 +48,14 @@ In the lost episode, the observer saw retirement even though the supervisor had 
 from cosi.experiments.episode import read_episode
 
 lost = read_episode(root / "episodes" / "ep-00000002")
+print(lost.run.run_id, lost.run.plan_id)
+assert lost.session == lost.history.config["session"]
 print([event["event"] for event in lost.observer])
 print([(row["operation"], row["outcome"]) for row in lost.history.events])
 ```
 
 Look for `retired` in the observer reports and a refused grant in the decision journal. This blocked handoff still has enough evidence to score. If a start time is missing, inspect `tracking_gap` and the comparison’s pair count before interpreting the mean.
+
+Keep the entire run directory together when sharing results. Two runs can both contain `ep-00000001` and have the same plan ID. Their run IDs distinguish them. If scoring reports inconsistent evidence, preserve the originals and check which run each file came from.
 
 Next, [supply a custom policy](../README.md#run-a-python-experiment), [replay a decision](reference/command-lifecycle.md#offline-decision-replay) or [run the same pair through the agent CLI](agent.md).

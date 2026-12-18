@@ -1,7 +1,7 @@
 from collections.abc import Mapping
-from dataclasses import InitVar, dataclass, field
+from dataclasses import InitVar, dataclass, field, replace
 from types import MappingProxyType
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from cosi.kernel.step import (
     Event,
@@ -12,6 +12,10 @@ from cosi.kernel.step import (
     State,
     step,
 )
+
+if TYPE_CHECKING:
+    from cosi.kernel.observations import Requirements
+
 
 type Mode = Literal["control", "observe"]
 
@@ -58,6 +62,7 @@ class ResourceMap:
 class Cell:
     resources: ResourceMap
     ownership: Mapping[str, State]
+    observation_requirements: Requirements | None = None
 
     def __post_init__(self) -> None:
         if self.ownership.keys() != self.resources.controlled:
@@ -99,7 +104,7 @@ def _transition(cell: Cell, resource: str, event: Event) -> ResourceDecision:
     current = cell.ownership[resource]
     decision = step(current, event)
     if decision.state != current:
-        cell = Cell(cell.resources, {**cell.ownership, resource: decision.state})
+        cell = replace(cell, ownership={**cell.ownership, resource: decision.state})
     return ResourceDecision(cell, resource, decision.outcome)
 
 

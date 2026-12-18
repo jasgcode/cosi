@@ -16,6 +16,14 @@ A **cell** groups resources that need a common order for competing requests. A c
 
 Each swarm can plan independently. The harness runs and scores the trial. Swarm membership alone grants no control over the robot.
 
+### Research framework, COSI and packs
+
+A research framework such as Ethogram owns the experiment loop. It chooses the task, policies, interventions, seeds and scoring rules. A notebook can do the same job. COSI has no dependency on either caller. The built-in tracking study is a reference use of the supervisor.
+
+COSI owns resource identity, permission checks, command semantics and the record of decisions and reports. A pack binds those semantics to native interfaces. The lab supplies the scene, calibration and deployment configuration. Changing the model under study should not require a change to the supervisor.
+
+For example, Ethogram can ask whether a policy reaches a goal. COSI records whether a target was allowed to run. The [simulation pack](../packs/sim/README.md) reports how long the input was applied and what the joints did. Only the study can decide whether that counts as success.
+
 ### Resource identity
 
 The [resource map](../src/cosi/kernel/resources.py) fixes each interface’s subsystem and access mode for one session. The cell keeps one ownership state per controlled subsystem and separate reader permissions. An agent names an interface. The supervisor looks up the resource. A bare resource name has no special meaning as an interface.

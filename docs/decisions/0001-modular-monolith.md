@@ -18,6 +18,10 @@ A swarm chooses what to propose. One supervisor resolves conflicts over the same
 
 The first mock pack runs independently of the supervisor. Its executor can reject stale work and report retirement. It cannot grant ownership. A separate executor service and cross-cell delegation can wait until a trial needs them.
 
+## Where a research framework fits
+
+Keep the research loop outside the supervisor. A framework can replace a policy, schedule an ablation or rescore a recording without changing who can act. Keep simulator SDKs and native control mappings in optional packs. Share the execution rules across backends. A new backend must reject commands it cannot represent, even if another pack accepts them.
+
 ## Cost and reason to revisit
 
 A slow journal write can delay unrelated requests. A separate pack also adds communication delay and can lose a [retirement report](../reference/command-lifecycle.md#ownership-transfer).

@@ -1,6 +1,5 @@
 import json
 import os
-import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -23,26 +22,6 @@ READ_MODES = ("copy", "borrow")
 MODES_WITHOUT_PIXEL_READS = (
     READ_MODES if os.getenv("COSI_FULL_MATRIX") == "1" else ("copy",)
 )
-
-
-@pytest.fixture(scope="session")
-def camera_binary() -> None:
-    subprocess.run(
-        ["cargo", "build", "--locked", "--quiet", "-p", "cosi-camera"], check=True
-    )
-
-
-@pytest.fixture(params=["python", "rust"])
-def engine(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> str:
-    if request.param == "rust":
-        request.getfixturevalue("camera_binary")
-        monkeypatch.setenv("COSI_CAMERA_BUILD", "debug")
-    return request.param
-
-
-@pytest.fixture(params=READ_MODES)
-def mode(request: pytest.FixtureRequest) -> str:
-    return request.param
 
 
 def trace_modes(case: dict[str, Any]) -> tuple[str, ...]:

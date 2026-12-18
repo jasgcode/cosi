@@ -8,6 +8,7 @@ from cosi.execution.client import Message
 
 from .analysis import summarize
 from .episode import EpisodeDefinition
+from .identity import load_run, start_run
 from .manifest import Condition, Experiment, Scenario, load_plan, plan
 from .tracking import BUILTINS, Policy, execute
 
@@ -60,15 +61,19 @@ def run(
         missing = sorted(name for name in required if not callable(bindings.get(name)))
         if missing:
             raise ValueError(f"Missing policy bindings: {missing}")
+        identity = start_run(root)
         for row in exp.assignments():
             path = folder / row.episode_id
             if not path.exists():
-                execute(path, exp.episode(row), bindings, binary)
+                execute(path, exp.episode(row), bindings, binary, identity)
     tmp = root / f".results-{uuid4().hex}.tmp"
-    with tmp.open("w") as stream:
-        summary = summarize(root, stream=stream)
-    tmp.replace(root / "results.jsonl")
-    return summary
+    try:
+        with tmp.open("x") as stream:
+            summary = summarize(root, stream=stream)
+        tmp.replace(root / "results.jsonl")
+        return summary
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def retry(
@@ -94,5 +99,5 @@ def retry(
     )
     folder = root / "retries"
     folder.mkdir(exist_ok=True)
-    execute(folder / new.episode_id, new, _bindings(policies), binary)
+    execute(folder / new.episode_id, new, _bindings(policies), binary, load_run(root))
     return new

@@ -41,6 +41,7 @@ Open the directory printed above. Calling `summarize` reads this evidence offlin
 | --- | --- |
 | `manifest.json` | Which experiment and backend you planned |
 | `assignments.jsonl` | Which conditions and scenarios were paired |
+| `run.json` | Which execution of the plan produced these episodes |
 | `episodes/` | What the supervisor decided and what the observer saw |
 | `results.jsonl` | Which attempts scored and where evidence was missing |
 

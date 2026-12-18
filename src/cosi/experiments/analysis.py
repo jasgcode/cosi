@@ -8,16 +8,19 @@ from typing import TextIO
 from cosi.execution.client import Message
 
 from .episode import read_episode, score
+from .identity import RunIdentity, load_run
 from .manifest import Assignment, Experiment, load_plan
 
 
-def _attempt(root: Path, experiment: Experiment, row: Assignment) -> Message:
+def _attempt(
+    root: Path, experiment: Experiment, row: Assignment, run: RunIdentity | None
+) -> Message:
     directory = root / "episodes" / row.episode_id
     if not directory.exists():
         return {"termination": "unstarted"}
     if not (directory / "evidence.json").is_file():
         return {"termination": "incomplete"}
-    record = read_episode(directory)
+    record = read_episode(directory, run=run)
     if record.definition != experiment.episode(row):
         raise ValueError(f"Episode differs from plan: {row.episode_id}")
     return dict(
@@ -30,6 +33,7 @@ def _attempt(root: Path, experiment: Experiment, row: Assignment) -> Message:
 def summarize(root: Path | str, *, stream: TextIO | None = None) -> Message:
     root = Path(root)
     experiment = load_plan(root)
+    run = load_run(root) if (root / "run.json").exists() else None
     names = [c.name for c in experiment.conditions]
     counts: Counter[str] = Counter()
     stats = {name: Counter() for name in names}
@@ -40,7 +44,7 @@ def summarize(root: Path | str, *, stream: TextIO | None = None) -> Message:
     for _, group in groupby(experiment.assignments(), key=lambda r: r.pair_id):
         matched: dict[str, float] = {}
         for row in group:
-            evidence = _attempt(root, experiment, row)
+            evidence = _attempt(root, experiment, row, run)
             if stream:
                 print(json.dumps(asdict(row) | evidence, allow_nan=False), file=stream)
             name = row.condition

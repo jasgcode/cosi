@@ -48,7 +48,7 @@ def test_episode(case: Message, backend: str, binary: Path, tmp_path: Path) -> N
     recorder = EpisodeRecorder(root, definition)
     assert (root / "assignment.json").is_file()
     with executor(binary if backend == "rust" else None) as send:
-        setup = open_session(definition.episode_id, 7, SPACE, LIMITS)
+        setup = open_session(recorder.session, 7, SPACE, LIMITS)
         if case.get("invalid_setup"):
             setup["max_hold_ns"] = 0
         opened = send(setup)
@@ -128,7 +128,7 @@ def drive(
     send: Exchange,
 ) -> None:
     resources = ResourceMap(
-        definition.episode_id,
+        recorder.session,
         tuple(CELL.resources.by_name.values()),
         {"camera": frozenset(("A", "B"))},
     )

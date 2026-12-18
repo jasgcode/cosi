@@ -1,6 +1,10 @@
 # Robot packs
 
-**Current prototype.** The optional [UR7e pack](../../packs/ur7e/README.md) reads six joint positions from captured messages. It checks access, stops on clock regressions and [reports gaps between numbered publications](../../packs/ur7e/README.md#reading-continuity). The ROS capture helper targets Lyrical. The experiment runner still uses the Python and Rust mocks.
+**Current prototype.** The optional [UR7e pack](../../packs/ur7e/README.md) reads six joint positions from captured messages. It checks access, stops on clock regressions and [reports gaps between numbered publications](../../packs/ur7e/README.md#reading-continuity). The capture helper and pack passed a [Lyrical driver mock check](../../packs/ur7e/README.md#check-the-lyrical-mock). The [RealSense pack](../../packs/realsense/README.md) binds multiple RGB and depth sources to the camera buffers. Its Lyrical trials used synthetic publishers. The experiment runner still uses the Python and Rust mocks.
+
+Use the [MuJoCo and Isaac adapters](../../packs/sim/README.md) for named joint positions from a simulation you own. Use the [Embodied First Exam pack](../../packs/efe/README.md) for a benchmark’s public proprioception. The exam service controls observation access and timing even if the underlying physics engine is familiar.
+
+The [optional RViz view](../../packs/rviz/README.md) reads ROS topics alongside the packs. Its displays provide a visual check of the setup. Pack binding, authorization and evidence collection remain separate.
 
 **Design direction.** Shared capability resolution, automatic recording of bindings and hardware conformance remain proposed.
 

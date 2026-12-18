@@ -7,6 +7,10 @@ const groups = {
   ],
   "Robot packs": [
     ["UR7e observations", "ur7e", "packs/ur7e/README.md"],
+    ["RealSense observations", "realsense", "packs/realsense/README.md"],
+    ["MuJoCo and Isaac", "sim", "packs/sim/README.md"],
+    ["Embodied First Exam", "efe", "packs/efe/README.md"],
+    ["Inspect the cell in RViz", "rviz", "packs/rviz/README.md"],
     ["Pack design", "packs", "docs/reference/pack-design.md"],
   ],
   "System design": [

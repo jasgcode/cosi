@@ -1,12 +1,13 @@
 import argparse
 from dataclasses import asdict, dataclass
+from math import inf, nan
 from pathlib import Path
 
 from cosi.execution.client import Message
 from cosi.execution.protocol import encode
 from cosi.kernel.actions import JointSpace, JointTarget
 from cosi.kernel.authorization import ExecutionLimits
-from cosi.kernel.observations import Frame, Job, Proposal, Snapshot
+from cosi.kernel.observations import Frame, Job, Proposal, Requirements, Snapshot
 from cosi.kernel.resources import Cell, Interface, ResourceMap
 from cosi.kernel.step import Owned, Transferring
 from cosi.supervisor.journal import History, JournalError, read_journal, validate
@@ -34,12 +35,16 @@ def _initial_cell(config: Message) -> Cell:
         tuple(Interface(**binding) for binding in config["interfaces"]),
         {key: frozenset(actors) for key, actors in config["readers"].items()},
     )
+    requirements = config.get("observation_requirements")
     return Cell(
         resources,
         {
             resource: Owned(**state) if "owner" in state else Transferring(**state)
             for resource, state in config["ownership"].items()
         },
+        observation_requirements=Requirements(**requirements)
+        if requirements is not None
+        else None,
     )
 
 
@@ -49,10 +54,19 @@ def _target(data: Message) -> JointTarget:
     )
 
 
+def _frame(data: Message) -> Frame:
+    value = data["value"]
+    if isinstance(value, dict) and value.keys() == {"nonfinite"}:
+        number = {"nan": nan, "inf": inf, "-inf": -inf}[value["nonfinite"]]
+        data = data.copy()
+        data["value"] = number
+    return Frame(**data)
+
+
 def _proposal(data: Message) -> Proposal:
     source = data["job"]
     snapshot = source["snapshot"]
-    frames = tuple(Frame(**frame) for frame in snapshot["frames"])
+    frames = tuple(_frame(frame) for frame in snapshot["frames"])
     job = Job(
         source["id"],
         Snapshot(

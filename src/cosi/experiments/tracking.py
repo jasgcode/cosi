@@ -5,12 +5,20 @@ from cosi.execution.client import Exchange, Message, executor
 from cosi.execution.protocol import open_session
 from cosi.kernel.actions import JointSpace, JointTarget
 from cosi.kernel.authorization import ExecutionLimits
-from cosi.kernel.observations import Frame, Job, Proposal, Snapshot, prepare
+from cosi.kernel.observations import (
+    Frame,
+    Job,
+    Proposal,
+    Requirements,
+    Snapshot,
+    prepare,
+)
 from cosi.kernel.resources import Cell, Interface, ResourceMap
 from cosi.kernel.step import Owned
 from cosi.supervisor import Journal, Supervisor
 
 from .episode import MS, EpisodeDefinition, EpisodeRecorder
+from .identity import RunIdentity
 
 type Policy = Callable[[Frame], float]
 
@@ -27,16 +35,17 @@ def execute(
     episode: EpisodeDefinition,
     policies: Mapping[str, Policy],
     binary: Path | None,
+    run: RunIdentity,
 ) -> None:
     if (binary is not None) != (episode.backend == "rust"):
         raise ValueError("Supply a Rust executor binary only for a Rust plan")
     missing = set(episode.policies.values()) - policies.keys()
     if missing:
         raise ValueError(f"Missing policy bindings: {sorted(missing)}")
-    recorder = EpisodeRecorder(directory, episode)
+    recorder = EpisodeRecorder(directory, episode, run=run)
     try:
         with executor(binary) as send:
-            reply = send(open_session(episode.episode_id, 7, SPACE, LIMITS))
+            reply = send(open_session(recorder.session, 7, SPACE, LIMITS))
             if reply["event"] != "opened":
                 recorder.setup_failed(reply["event"])
                 return
@@ -62,7 +71,7 @@ def _track(
     journal: Journal,
 ) -> list[Message]:
     resources = ResourceMap(
-        episode.episode_id,
+        recorder.session,
         (
             Interface("joint", "arm", "control"),
             Interface("camera", "camera", "observe"),
@@ -72,8 +81,9 @@ def _track(
     now = 0
     scene = episode.initial_rad
     params = episode.parameters
+    requirements = Requirements(("camera",), params["freshness_ms"] * MS, 0)
     supervisor = Supervisor(
-        Cell(resources, {"arm": Owned("A", 7)}),
+        Cell(resources, {"arm": Owned("A", 7)}, observation_requirements=requirements),
         SPACE,
         LIMITS,
         clock=lambda: now,
@@ -92,11 +102,11 @@ def _track(
         frame = Frame("camera", sample, now, now, episode.reference_rad[now // MS])
         snapshot = Snapshot(
             sample,
-            episode.episode_id,
+            recorder.session,
             actor,
             now,
             (frame,),
-            now + params["freshness_ms"] * MS,
+            now + requirements.max_age_ns,
         )
         job = prepare(supervisor.cell, snapshot, SPACE, sample)
         if not isinstance(job, Job):

@@ -202,7 +202,9 @@ flowchart TD
 - **Robot or simulator.** Check the configured pack's capabilities against the trial. Add a pack only for missing backend support.
 - **Executor.** Measure the time to the last old effect under load. Compare it with the trial's required bound before choosing a native implementation.
 
-For read-only integration, start with the [UR7e pack](../packs/ur7e/README.md) and [binding checks](reference/pack-design.md). Test source continuity on Lyrical before claiming driver compatibility.
+For read-only integration, start with the [UR7e pack](../packs/ur7e/README.md) and [binding checks](reference/pack-design.md). The [Lyrical mock check](../packs/ur7e/README.md#check-the-lyrical-mock) passed. Next, verify the physical arm’s identity and capture a read-only trace before claiming hardware compatibility.
+
+For a simulated arm, [check joint order and clock identity](../packs/sim/README.md) against the same pose in each backend. For [Embodied First Exam](../packs/efe/README.md), bind the service’s public observations in the expected setting. Keep benchmark grades separate from COSI tracking scores.
 
 For motion, start with the mock, then test a simulator pack. Check a ROS 2 or hardware pack separately. If the controller can start queued work after the pack loses control, changing languages cannot close that gap.
 

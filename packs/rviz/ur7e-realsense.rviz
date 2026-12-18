@@ -1,0 +1,70 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+    Property Tree Widget:
+      Expanded: []
+      Splitter Ratio: 0.55
+Visualization Manager:
+  Global Options:
+    Fixed Frame: base_link
+    Background Color: 33; 39; 49
+    Frame Rate: 30
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Name: Grid
+      Enabled: true
+      Cell Size: 0.25
+      Plane Cell Count: 12
+      Alpha: 0.35
+      Value: true
+    - Class: rviz_default_plugins/RobotModel
+      Name: UR7e
+      Enabled: true
+      Description Source: Topic
+      Description Topic:
+        Value: /robot_description
+        Durability Policy: Transient Local
+        Reliability Policy: Reliable
+        History Policy: Keep Last
+        Depth: 1
+      Visual Enabled: true
+      Collision Enabled: false
+      Value: true
+    - Class: rviz_default_plugins/Image
+      Name: Wrist RGB
+      Enabled: true
+      Topic:
+        Value: /lab/wrist/color/image_raw
+        Durability Policy: Volatile
+        Reliability Policy: Best Effort
+        History Policy: Keep Last
+        Depth: 1
+      Value: true
+    - Class: rviz_default_plugins/Image
+      Name: Overhead RGB
+      Enabled: true
+      Topic:
+        Value: /lab/overhead/color/image_raw
+        Durability Policy: Volatile
+        Reliability Policy: Best Effort
+        History Policy: Keep Last
+        Depth: 1
+      Value: true
+  Tools:
+    - Class: rviz_default_plugins/MoveCamera
+    - Class: rviz_default_plugins/Select
+    - Class: rviz_default_plugins/FocusCamera
+  Transformation:
+    Current:
+      Class: rviz_default_plugins/TF
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Distance: 2.2
+      Focal Point: {X: 0, Y: 0, Z: 0.5}
+      Pitch: 0.27
+      Yaw: 0.72
+  Value: true
+Window Geometry:
+  Width: 1280
+  Height: 800

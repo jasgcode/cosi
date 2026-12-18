@@ -2,7 +2,9 @@
 
 Use `cosi agent` for scripted studies with built-in policies. Use the [Python API](../README.md#run-a-python-experiment) for callbacks. To change COSI itself, follow [AGENTS.md](../AGENTS.md) and the [verification guide](../CONTRIBUTING.md#run-the-verification-suite).
 
-For the [UR7e observation pack](../packs/ur7e/README.md), run `pixi run --locked just test tests/contracts/test_ur7e.py`. The CLI below uses scripted mocks only.
+For the [UR7e observation pack](../packs/ur7e/README.md), run `pixi run --locked just test tests/contracts/test_ur7e.py`. For [RealSense](../packs/realsense/README.md), run `pixi run --locked just test tests/realtime/test_realsense.py`. The CLI below uses scripted mocks only.
+
+For [simulated joint positions](../packs/sim/README.md) or [Embodied First Exam](../packs/efe/README.md), run `pixi run --locked just test tests/contracts/test_sim_packs.py tests/contracts/test_efe.py`. These tests use doubles. Record the runtime, model and clock separately for live trials.
 
 ## Plan before launching
 
@@ -36,6 +38,8 @@ cosi agent summarize "$study"
 ```
 
 The second command reads existing evidence offline. Verify the two summaries agree. Report the plan ID, directory, planned and scored counts, termination counts, blocked handoffs, pair count and delta in radians. Expect two scored episodes, one blocked handoff and one matched pair with `lost-confirmed.delta_rad` equal to 0.5.
+
+After execution, save the `run_id` from `run.json` alongside the plan ID. If rescoring fails, stop and preserve the directory. A previous `results.jsonl` can still exist after a failed check. Never report that export as a freshly verified result.
 
 ## Recover without overwriting evidence
 

@@ -3,7 +3,7 @@ import json
 import os
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from itertools import product
 from pathlib import Path
 from threading import Event
@@ -101,6 +101,7 @@ class Run:
             history=2 if trial.strategy == "history" else 1,
             max_gap_ns=(2 * SECOND + trial.hz - 1) // trial.hz,
         )
+        self.cell = replace(CELL, observation_requirements=self.req)
         self.cursor = 0
         self.barrier = origin - 1
         self.proposals: dict[int, Proposal] = {}
@@ -120,7 +121,7 @@ class Run:
             return None
         self.cursor = snap.frames[-1].sequence
         self.used.update(f.sequence for f in snap.frames)
-        job = prepare(CELL, snap, SPACE, self.cursor)
+        job = prepare(self.cell, snap, SPACE, self.cursor)
         if isinstance(job, str):
             raise RuntimeError(job)
         return job
@@ -133,14 +134,14 @@ class Run:
         if now > self.end:
             self.refusals["outside_window"] += 1
             return None
-        cmd = authorize_proposal(CELL, result, LIMITS, now)
+        cmd = authorize_proposal(self.cell, result, LIMITS, now)
         if isinstance(cmd, str):
             self.refusals[cmd] += 1
             return None
         if now + self.trial.delay_ms * MS + cmd.action.hold_ns > self.end:
             self.refusals["outside_window"] += 1
             return None
-        if dispatch_check(CELL, cmd, SPACE, now, LIMITS) != "ready":
+        if dispatch_check(self.cell, cmd, SPACE, now, LIMITS) != "ready":
             raise RuntimeError(cmd)
         self.commands[key] = cmd
         return cmd

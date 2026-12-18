@@ -2,6 +2,7 @@ import argparse
 import json
 from collections import Counter
 from contextlib import nullcontext
+from dataclasses import replace
 from itertools import pairwise, product
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -9,7 +10,14 @@ from time import monotonic_ns, sleep
 
 from cosi.execution.client import Exchange, Message, executor
 from cosi.kernel.actions import JointTarget
-from cosi.kernel.observations import Frame, Job, Proposal, Snapshot, prepare
+from cosi.kernel.observations import (
+    Frame,
+    Job,
+    Proposal,
+    Requirements,
+    Snapshot,
+    prepare,
+)
 from cosi.supervisor import GroupedEvidence, Journal, read_journal
 from cosi.supervisor.records import Event
 from cosi.supervisor.replay import replay
@@ -173,7 +181,9 @@ def trial(
     with executor(binary, realtime=True) as send, storage as journal:
         if send(SESSION)["event"] != "opened":
             raise RuntimeError("Failed to open executor")
-        supervisor = TrialSupervisor(CELL, SPACE, LIMITS, journal=journal)
+        requirements = Requirements(("camera",), LIMITS.max_authorization_horizon_ns, 0)
+        cell = replace(CELL, observation_requirements=requirements)
+        supervisor = TrialSupervisor(cell, SPACE, LIMITS, journal=journal)
         client = supervisor.client("A")
         initial_commits = recorder.commits if recorder else 0
         with load or nullcontext():
@@ -195,9 +205,12 @@ def trial(
                     "A",
                     now,
                     (frame,),
-                    scheduled + LIMITS.max_authorization_horizon_ns,
+                    scheduled + requirements.max_age_ns,
                 )
                 job = prepare(supervisor.cell, snap, SPACE, index)
+                if job == "stale":
+                    row["outcome"] = job
+                    continue
                 if not isinstance(job, Job):
                     raise RuntimeError(job)
                 action = JointTarget(SPACE, (frame.value, 0, 0), MS)

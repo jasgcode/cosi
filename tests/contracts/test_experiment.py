@@ -92,7 +92,7 @@ def test_missing_attempts(name: str, tmp_path: Path) -> None:
             rec.setup_failed("failed to open")
         else:
             resources = ResourceMap(
-                episode.episode_id,
+                rec.session,
                 tuple(CELL.resources.by_name.values()),
                 CELL.resources.readers,
             )

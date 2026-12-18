@@ -2,6 +2,10 @@
 
 The experimental `cosi-ur7e` package reads six joint positions in radians. It uses COSI reader permissions and exposes no motion interface. It works with recorded data without loading ROS or MoveIt.
 
+Use the [optional RViz view](../rviz/README.md) to inspect the arm beside wrist and overhead RGB feeds.
+
+Use the [MuJoCo and Isaac adapters](../sim/README.md) to read the same six joints from a simulated arm.
+
 ## Try a recorded sample
 
 From the repository root enter the [Pixi environment](../../README.md#check-the-handoff) with `pixi shell`. Alternatively, install both local packages in a Python 3.14 environment with `python -m pip install . ./packs/ur7e`.
@@ -63,6 +67,20 @@ with path.open() as source:
 
 Set `UR7e(topic="/cell/joint_states", prefix="arm_")` for a namespaced topic with prefixed joints. The prefix applies to joint names only. Preserve the ROS header time and local monotonic callback time separately. The publisher ID tracks continuity within the capture. It cannot authenticate a physical arm or establish clock synchronization.
 
+## Check the Lyrical mock
+
+Use an isolated ROS 2 Lyrical environment with `ur_robot_driver` and `ros2controlcli`. Start the [official driver](https://docs.universal-robots.com/Universal_Robots_ROS_Documentation/lyrical/doc/ur_robot_driver/ur_robot_driver/doc/usage/startup.html) with mock hardware and the trajectory controller inactive.
+
+```bash
+ros2 launch ur_robot_driver ur_control.launch.py ur_type:=ur7e \
+  robot_ip:=127.0.0.1 use_mock_hardware:=true \
+  activate_joint_controller:=false launch_rviz:=false
+```
+
+In a second shell in the same environment, check `ros2 control list_hardware_components` for `mock_components/GenericSystem`. Use `ros2 topic info /joint_states --verbose` to confirm a single publisher named `joint_state_broadcaster`. Stop if either check fails.
+
+[Capture and replay](#capture-from-a-ros-test-source) with `--count 1000`. Compare the six decoded values by joint name against `$(ros2 pkg prefix --share ur_description)/config/initial_positions.yaml`. To test a prefix, restart with `tf_prefix:=lab_` and replay with `UR7e(prefix="lab_")`. Start a fresh binding after every restart.
+
 ## Reading continuity
 
 Capture counts delivered messages. The pack checks each row as you consume the stream. A sample carries the optional ROS `publication_sequence_number` and `reception_sequence_number`. Only the [publisher counter](https://github.com/ros2/rmw/blob/lyrical/rmw/include/rmw/types.h#L607-L628) determines `publication_gap`.
@@ -81,4 +99,6 @@ If a known publication number repeats or decreases, including at rollover, itera
 
 The order follows the [arm_primitives UR7e configuration](https://github.com/jasgcode/arm_primitives/blob/30b61e2afd497c3017266611c8403b3abd5e3848/arm_primitives/config/arms/ur7e.yaml). Take all six values from one [JointState](https://github.com/ros2/common_interfaces/blob/lyrical/sensor_msgs/msg/JointState.msg). A partial update cannot fill a joint from a previous message. The decoder ignores extra gripper joints. Capture writes nonfinite positions as JSON `null` to preserve joint alignment. A missing or nonfinite value for any required arm joint still fails validation.
 
-The target is ROS 2 Lyrical. A local ROS Rolling test used synthetic messages. Validation against Lyrical, the official driver’s mock hardware and a physical UR7e remains open. Run `pixi run --locked just test tests/contracts/test_ur7e.py` for offline coverage. See the [pack design](../../docs/reference/pack-design.md) for the proposed integration boundary.
+On ROS 2 Lyrical with UR driver 6.3.1 and Fast DDS, the pack replayed 1,000 mock samples each with default names, prefixed names and six distinct starting positions. The distinct pose checked joint ordering because the default shoulder pan and elbow values are both zero. A separate 30-second startup capture received publication numbers 1 through 15,000 without a gap. This validates read-only mock observations. Physical hardware, motion and real-time guarantees remain unverified.
+
+Run `pixi run --locked just test tests/contracts/test_ur7e.py` for offline coverage. See the [pack design](../../docs/reference/pack-design.md) for the proposed integration boundary.

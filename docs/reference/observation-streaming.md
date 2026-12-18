@@ -17,6 +17,12 @@ Use a shared `after` cursor only for sources with a common sequence counter. Bot
 3. The supervisor records the actor, session and control generation before submitting a job. The policy receives only the snapshot. Capture can overwrite the buffer while the snapshot remains unchanged.
 4. On return, recheck read access, session, ownership, generation, timing and the proposed joint target. The command expires at the earlier of the snapshot deadline and the [authorization limit](command-lifecycle.md#bounded-execution). Existing executor checks still apply at start.
 
+Pass the same `Requirements` to the buffer selector and to `Cell(..., observation_requirements=requirements)`. The tracking experiment sets this from `freshness_ms`. The cell keeps these requirements across ownership changes and journal replay. For custom cells without requirements, the caller remains responsible for the source list, history, skew and age limit.
+
+Both `prepare` and proposal authorization require at least one frame. Every frame must use the monotonic clock and satisfy `capture ≤ receipt ≤ selection`. Receipt exactly at selection is valid. Within a source, sequence numbers must increase and timestamps cannot go backwards. An invalid snapshot produces no command ID.
+
+With requirements set, the snapshot must include exactly the requested sources and history length. The supervisor rechecks gaps and skew and computes the latest allowed deadline from the oldest of the latest captures. A proposal can shorten that deadline. Extending it returns `invalid_freshness`. These checks assume a trusted producer supplies the original frame contents and timestamps.
+
 For example, a frame captured at 100 ms with a 30 ms age limit goes stale at 130 ms. A proposal issued at 125 ms with an 8 ms authorization horizon expires at 130 ms. Delivery at 130 ms is already too late. Supervisor heartbeats cannot refresh a camera.
 
 The [worker](../../src/cosi/execution/streaming.py) accepts one outstanding job per supervisor. Poll with `take()` while handling other events. Cancellation suppresses the result. A hung callback still occupies its slot. The experiment uses trusted in-process objects and keeps per-trial evidence in memory.
@@ -42,7 +48,7 @@ Defaults are eight frames per source, 250 ms freshness, 1 ms delivery, a 1 ms ho
 
 Read age at actual start alongside starts, refusals, unused frames and missed reversals. The target changes direction once a second. Response measures time to the first change in the correct direction using post-turn input before the next turn or trial end. Tracking error averages absolute error in radians every millisecond, including periods with no starts. For scoring, use zero initially and retain the last started target between updates. This approximates setpoint tracking only.
 
-See the [input examples](../../tests/fixtures/observations.json) and [worker and timing tests](../../tests/realtime/test_streaming.py).
+See the [input examples](../../tests/fixtures/observations.json), [authorization regressions](../../tests/contracts/test_policy.py) and [worker and timing tests](../../tests/realtime/test_streaming.py).
 
 ## Camera buffers
 

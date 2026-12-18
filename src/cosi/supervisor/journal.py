@@ -112,6 +112,8 @@ class Journal:
             limits=asdict(limits),
             first_command_id=first_command_id,
         )
+        if cell.observation_requirements is not None:
+            config["observation_requirements"] = asdict(cell.observation_requirements)
         if self._policy is not None:
             config["evidence_max_delay_ns"] = self._policy.max_delay_ns
         self._write("INSERT INTO session VALUES (?)", (serialize(config),))

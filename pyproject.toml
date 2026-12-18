@@ -15,7 +15,7 @@ yaml = ["PyYAML>=6,<7"]
 cosi = "cosi.experiments.cli:main"
 
 [tool.hatch.build]
-dev-mode-dirs = ["src", "performance", "packs/ur7e"]
+dev-mode-dirs = ["src", "performance", "packs/ur7e", "packs/realsense", "packs/sim", "packs/efe"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/cosi"]
@@ -23,7 +23,7 @@ packages = ["src/cosi"]
 [tool.ruff]
 target-version = "py314"
 line-length = 88
-src = ["src", "performance", "packs/ur7e"]
+src = ["src", "performance", "packs/ur7e", "packs/realsense", "packs/sim", "packs/efe"]
 
 [tool.ruff.lint]
 select = [

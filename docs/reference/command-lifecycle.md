@@ -58,7 +58,7 @@ Run the [16 scripted cases](../../tests/fixtures/supervisor.json) and live trans
 
 ### Policy results and ownership periods
 
-Call `client.submit_proposal(request_id, proposal)` with the whole inference result. The supervisor checks the original actor, session, registered space, generation, input freshness and inference timing. It assigns its own command ID. The journal retains the snapshot, job and bounded target. If A hands off to B and later regains control, a result from A's earlier turn is stale. Reserve `client.submit` for fresh direct targets.
+Call `client.submit_proposal(request_id, proposal)` with the whole inference result. The supervisor checks the original actor, session, registered space, generation, input freshness and inference timing. It assigns its own command ID. Set the cell’s [observation requirements](observation-streaming.md#follow-a-frame) to enforce the experiment’s input age and source limits. The journal retains these requirements, the snapshot, job and bounded target. Rejected nonfinite readings use an explicit JSON tag so replay can reproduce the refusal. If A hands off to B and later regains control, a result from A's earlier turn is stale. Reserve `client.submit` for fresh direct targets.
 
 At the last unsigned 64-bit generation, revoking the owner returns `generation_exhausted`. The resource stays blocked. No successor or retirement request can reuse that generation. End the trial and reconcile the backend before starting another session. Independent execution limits still govern work in flight.
 
@@ -180,19 +180,25 @@ Run `pixi run --locked just test tests/contracts/test_experiment.py` to check th
 
 An episode covers one assigned attempt, including changes of control. The first [scorer](../../src/cosi/experiments/episode.py) uses a scripted clock starting at zero, a single mock joint and at most one transfer. Run `pixi run --locked just test tests/contracts/test_episode.py -v` for [16 cases](../../tests/fixtures/episodes.json) per executor.
 
-The [trial driver](../../tests/contracts/test_episode.py) writes a fresh directory for each attempt.
+The first execution creates `run.json` alongside the frozen manifest. Repeating the plan in a fresh directory generates a new run ID. Resuming keeps the original ID. Each attempt has a session ID computed with SHA-256 over the run ID, plan ID and complete assignment. A retry has its own assignment and session. This catches accidental file swaps. It cannot authenticate a writer who can replace all the files.
+
+The [trial driver](../../tests/contracts/test_episode.py) writes a fresh directory for each attempt. A custom recorder must use `recorder.session` for the executor, resource map and snapshots.
 
 | File | What it tells you |
 | --- | --- |
-| `assignment.json` | Before setup, record the episode and pair IDs, policies, condition, backend, target every millisecond, starting setpoint, tolerance, evidence cutoff and scorer version. |
-| `decisions.sqlite` | One session named for the episode. The ordinary supervisor journal holds submitted proposals, their input frames, decisions and delivered reports. An unsuccessful setup has no journal. |
-| `evidence.json` | The harness records elapsed wall time, end time, reason, independent reports and their receipt times, inspected starts and the final mock observation before reset. |
+| `assignment.json` | Before setup, record the run and plan IDs, episode and pair IDs, policies, condition, backend, target every millisecond, starting setpoint, tolerance, evidence cutoff and scorer version. |
+| `decisions.sqlite` | One session bound to the run and assignment. The ordinary supervisor journal holds submitted proposals, their input frames, decisions and delivered reports. An unsuccessful setup has no journal. |
+| `evidence.json` | The harness records the session ID, elapsed wall time, end time, reason, independent reports and their receipt times, inspected starts and the final mock observation before reset. |
 
 Use `pixi run --locked just rescore path/to/episode` after the executor exits. In Python, use `score(read_episode(directory))` from `cosi.experiments.episode`. Decision replay separately checks the SQLite file. Observer reports never authorize a handoff.
 
 For each millisecond before the horizon, compare the reference to the last started first-joint setpoint, beginning with the initial value. Average the absolute differences over the entire window. This is a mock tracking proxy. The final task check uses a separate sample at the horizon and the declared tolerance. In the fixture the harness derives this sample from the mock setpoint. There is no physical sensor.
 
 A verified empty start list scores the initial value throughout. Missing start times, missing history or a short run leave full-window error unknown. Missing final evidence leaves the task outcome unknown. Count all assigned attempts, including setup failures. Only use evidence received by the cutoff. The first handoff delay runs from supervisor revocation to the successor’s first observed start. Input ages use the newest frame of each observed proposal start. Deadline misses count distinct requests or commands with a timing refusal or overrun visible to the supervisor.
+
+Scoring rejects mixed sessions, invalid joint readings and impossible timing. Input must arrive before or at selection. A start must follow approval and dispatch, respect the earliest start time and leave enough time for the hold. A missing or late final reading still leaves the task outcome unknown.
+
+Older recordings without a run identity cannot pass these checks. Preserve them with their original COSI revision. Run a fresh study to collect bound evidence. Avoid inventing IDs for old results.
 
 The harness writes observer evidence at close. If it crashes first, retain the assignment as an incomplete attempt. The SQLite journal alone cannot supply a full episode score.
 

@@ -76,8 +76,10 @@ class Trial:
             ),
             {k: frozenset(["A", "B"]) for k in self.layouts},
         )
-        self.cell = Cell(resources, {"arm": Owned("A", 7)})
         self.req = Requirements(tuple(self.layouts), 250 * MS, 0)
+        self.cell = Cell(
+            resources, {"arm": Owned("A", 7)}, observation_requirements=self.req
+        )
         self.bank = CameraBank(resources, self.layouts, self.scene.slots, engine, mode)
         self.drops: Counter[str] = Counter()
         self.late: list[int] = []
@@ -243,6 +245,10 @@ def live(
             )
             job = prepare(trial.cell, snapshot, SPACE, seq)
             if not isinstance(job, Job):
+                trial.release(images)
+                if job == "stale":
+                    refused[job] += 1
+                    continue
                 raise RuntimeError(job)
             start = clock()
             sleep(cost / 1000)

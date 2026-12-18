@@ -1,4 +1,4 @@
-source_roots = ["src", "performance", "packs/ur7e"]
+source_roots = ["src", "performance", "packs/ur7e", "packs/realsense", "packs/sim", "packs/efe"]
 root_module = "forbid"
 ignore_type_checking_imports = false
 forbid_circular_dependencies = true
@@ -26,6 +26,18 @@ depends_on = []
 [[modules]]
 path = "cosi_perf"
 depends_on = ["cosi.kernel", "cosi.execution", "cosi.supervisor"]
+
+[[modules]]
+path = "cosi_realsense"
+depends_on = []
+
+[[modules]]
+path = "cosi_sim"
+depends_on = []
+
+[[modules]]
+path = "cosi_efe"
+depends_on = []
 
 [external]
 exclude = ["pyyaml"]
