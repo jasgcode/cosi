@@ -112,10 +112,17 @@ def test_sim_replay() -> None:
     session = {"data": SimpleNamespace(model=model, qpos=range(6), time=0.125)}
     exec(capture, session)
     exec(save, session)
-    (replay,) = blocks("packs/sim/README.md", "python")
+    replay, _ = blocks("packs/sim/README.md", "python")
     reader: dict[str, Any] = {}
     exec(replay, reader)
     assert reader["sample"].positions_rad == tuple(range(6))
+
+
+def test_sim_lockstep() -> None:
+    _, lockstep = blocks("packs/sim/README.md", "python")
+    session: dict[str, Any] = {}
+    exec(compile(lockstep, "packs/sim/README.md lockstep example", "exec"), session)
+    assert session["pack"].now_ns == session["hold_ns"]
 
 
 def test_exam_replay() -> None:

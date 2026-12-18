@@ -1,6 +1,6 @@
 # Embodied First Exam
 
-This optional pack reads current proprioception from the official [Embodied First Exam client](https://github.com/mll-lab-nu/embodied-first-exam/tree/main/embodied_first_exam/standard). It supports Standard and Realtime services using [eai-standard/3.0](https://github.com/mll-lab-nu/embodied-first-exam/blob/main/docs/protocol/eai-standard.md). Privileged tasks use a different interface.
+This optional pack reads current proprioception from the official [Embodied First Exam client](https://github.com/mll-lab-nu/embodied-first-exam/tree/main/embodied_first_exam/standard). It supports [Standard and Realtime](../../docs/concepts.md#three-evaluation-settings) services using [eai-standard/3.0](https://github.com/mll-lab-nu/embodied-first-exam/blob/main/docs/protocol/eai-standard.md). Privileged tasks use a different interface.
 
 ## Capture public observations
 

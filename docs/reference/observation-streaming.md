@@ -42,6 +42,8 @@ pixi run --locked just stream --live --rates 120 --costs 20 --ms 2000 --drop-eve
 | latest | Take the newest unseen frame. Intermediate frames may go unused. |
 | history | Use the latest pair within two periods to extrapolate to inference completion. This changes the predictor as well as the input. |
 
+When inference takes longer than one camera period, a **FIFO** queue builds hidden staleness because each completed job pulls an older queued frame until the buffer ages out. **Latest** bounds observation age at the cost of skipping intermediate frames, while **history** preserves bounded recent context when velocity or motion matters.
+
 The [harness](../../performance/cosi_perf/stream_stress.py) emits JSON lines. Scripted runs require identical summaries from both executors. Live runs use a Python capture thread, a simulated inference delay and an independent controller over persistent asynchronous IPC. Both runs use the same Python observation path. The live benchmark waits for each result in the trial driver. It does not measure a concurrent operator's response time.
 
 Defaults are eight frames per source, 250 ms freshness, 1 ms delivery, a 1 ms hold and an 8 ms authorization horizon. These are experiment settings. The mock has no physical robot, camera images or learned model.
@@ -61,7 +63,7 @@ The camera experiment feeds a Python consumer from either a [Python pool](../../
 3. Call `select(actor, requirements, now_ns)`. The bank checks reader access, receipt, history, gaps, skew and freshness together. A successful selection holds one grant for the actor across all requested sources. A frame reference belongs to one bank, session, source, slot and reuse counter. It conveys no control authority.
 4. Release each `image.pixels` after the last read. A derived view keeps its grant alive even if the parent has been released. With borrowing, that also keeps the slot pinned. With copying, the consumer owns a separate immutable image. After cancellation the callback or an asynchronous transfer may still need the pixels. Keep the view until that read finishes.
 
-A stalled borrower and two slots illustrate the trade-off. The reader holds frame 1. The camera publishes frame 2. It must drop frame 3 to keep both earlier images intact. With a third slot, capture can alternate between the two unpinned slots. See the [shared traces](../../tests/fixtures/camera.json) and [tests](../../tests/realtime/test_camera.py).
+A stalled borrower and two slots illustrate the trade-off. The reader holds frame 1. The camera publishes frame 2. It must drop frame 3 to keep both earlier images intact. With a third slot, capture can alternate between the two unpinned slots. Borrow read-only views for short, bounded inference steps to avoid a second full-frame copy; choose copy mode for slow readers or recorders whose retention could exhaust the pool. Keep any future PyTorch or CUDA staging optional and outside the decision kernel: never expose a shared read-only camera slot as a writable tensor alias without either a staged copy or an explicit transfer-completion lease. See the [shared traces](../../tests/fixtures/camera.json) and [tests](../../tests/realtime/test_camera.py).
 
 ### Compare the four configurations
 

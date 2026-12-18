@@ -1,6 +1,6 @@
 # Command lifecycle
 
-An approval records permission at a point in time. A start requires separate evidence from the pack. The evaluation harness scores the task independently of both.
+An approval records permission at a point in time. A start requires separate evidence from the pack. The evaluation harness scores the task independently of both. See [0005. Separate decisions, execution and scores](../decisions/0005-observable-evidence.md).
 
 ## What the kernel checks today
 
@@ -320,7 +320,9 @@ Use `--realtime --controller PATH --persistent --async-ipc` with either executor
 
 The [worker fixtures](../../tests/realtime/test_async_ipc.py) hold replies back to exercise those races. [Compare both modes](../decisions/0003-realtime-first.md#test-the-ipc-worker) under load and during delayed exchanges.
 
-## Proposed runtime rules
+## Runtime stages and open boundaries
+
+The five stages below are implemented for one bounded absolute joint target; multi-step trajectory budgets, cross-crash restart reconciliation and authenticated non-local transport remain open.
 
 | Stage | Observable outcome |
 | --- | --- |
@@ -332,7 +334,7 @@ The [worker fixtures](../../tests/realtime/test_async_ipc.py) hold replies back 
 
 A deadline is exclusive. At tick 100, a command with deadline 100 has expired. Delivery never extends the deadline.
 
-Within one session, an identical retry by the same caller returns the recorded decision and current evidence. Reusing the request ID with different content is a conflict. A lost reply alone never authorizes another start.
+Within one session, an identical retry by the same caller returns the recorded decision and current evidence. Reusing the request ID with different content is a conflict. A lost reply alone never authorizes another start. Every planned episode binds its journal and observer evidence to `run.json` via a SHA-256 session ID (`tests/contracts/test_integrity.py`) so mixed sessions or modified assignments fail rescoring.
 
 ## Ownership transfer
 

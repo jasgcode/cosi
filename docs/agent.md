@@ -4,7 +4,7 @@ Use `cosi agent` for scripted studies with built-in policies. Use the [Python AP
 
 For the [UR7e observation pack](../packs/ur7e/README.md), run `pixi run --locked just test tests/contracts/test_ur7e.py`. For [RealSense](../packs/realsense/README.md), run `pixi run --locked just test tests/realtime/test_realsense.py`. The CLI below uses scripted mocks only.
 
-For [simulated joint positions](../packs/sim/README.md) or [Embodied First Exam](../packs/efe/README.md), run `pixi run --locked just test tests/contracts/test_sim_packs.py tests/contracts/test_efe.py`. These tests use doubles. Record the runtime, model and clock separately for live trials.
+For [simulated joint positions](../packs/sim/README.md), [MuJoCo lockstep execution](../packs/sim/README.md#lockstep-execution-in-mujoco) or [Embodied First Exam](../packs/efe/README.md), run `pixi run --locked just test tests/contracts/test_sim_packs.py tests/contracts/test_mujoco.py tests/contracts/test_efe.py`. These tests use doubles. Record the runtime, model and clock separately for live trials.
 
 ## Plan before launching
 

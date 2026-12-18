@@ -6,6 +6,8 @@
 
 Keep ownership, validation, and the decision journal under one supervisor per [cell](../architecture.md). These modules run in one process and ship together as a modular monolith. Run agents and robot packs in separate processes.
 
+Separate three boundaries cleanly: **repository** (one checkout so protocol, kernel, and pack changes stay reviewed together), **module** ([Tach](../../tach.toml) keeps `cosi.kernel` pure and independent of execution, supervisor, and optional packs), and **process** (executors, controllers, and simulator plants run in isolated child processes so a blocked driver cannot freeze supervision).
+
 ## Why one order matters
 
 Suppose A submits request 42 while an operator revokes A. The supervisor must decide which event came first. If revocation wins, the supervisor refuses the request. If approval wins, the supervisor still has to account for any work it already sent.

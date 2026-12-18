@@ -2,6 +2,8 @@
 
 A controls a single mock joint. At 4 ms the target reverses and B requests control. In both episodes the mock retires A’s generation. In the second episode the supervisor never receives that confirmation. Can B still start?
 
+This two-condition fault study isolates a missing confirmation while keeping both actors on the same policy. To separate transfer cost from policy quality across three conditions (`stay`, `copy` and `switch`), see the [Python experiment guide](../README.md#run-a-python-experiment) and [Concepts and mental model](concepts.md#separating-handoff-cost-from-policy-quality).
+
 ## Run a matched pair
 
 From the checkout, use `python -m pip install .` in a Python 3.14 environment or enter `pixi shell` after [setup](../README.md#check-the-handoff). This example needs only the Python mock.

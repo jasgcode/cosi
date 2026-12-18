@@ -4,7 +4,7 @@
 
 ## Decision
 
-The kernel is a pure function. Given the same state, event, time, and configuration, the same build must return the same decision and next state.
+The kernel is a pure function. Given the same state, event, time, and configuration, the same build must return the same decision and next state. Ruff rule `TID251` in [pyproject.toml](../../pyproject.toml) enforces this boundary by banning direct use of clocks, random generators, SQLite, and sockets inside [src/cosi/kernel/](../../src/cosi/kernel/).
 
 The handoff rule needs only the current state and one event. The caller supplies the chosen successor when it revokes the owner. The [tests](../../tests/kernel/test_handoff.py) pass immutable values to `step` and use the returned state for the next event.
 

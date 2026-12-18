@@ -8,6 +8,26 @@ In Realtime, the world advances while the policy thinks and the supervisor waits
 
 A paused simulator could let request 42 arrive before its deadline simply because the clock stopped during a journal write. That would hide the [late dispatch case](0002-pure-decision-kernel.md#why-the-clock-is-an-input).
 
+## Three timing obligation tiers
+
+Separate obligations by what happens when a deadline is missed rather than treating all latency equally:
+
+| Obligation | Behavior on a miss |
+| --- | --- |
+| Protective response with a hard deadline | Requires an independently validated response path outside Python and SQLite; low average latency cannot establish a hard bound. |
+| Action with a freshness deadline | Suppress expired work at dispatch or receipt, record the refusal reason, and follow the device’s declared fallback. |
+| Best-effort display and analytics | Reduce preview rate or defer export without blocking supervision; mark the trial incomplete if required evidence is lost. |
+
+## Qualitative lessons from local timing trials
+
+The local stress harnesses in [performance/](../../performance/cosi_perf/) reveal several structural trade-offs (treat exact timings as local measurements on the test host rather than portable guarantees):
+
+- **Storage dominates durable approval latency.** Synchronous SQLite (`WAL` + `FULL`) waits on disk synchronization, and a competing writer on the same filesystem can consume the remaining execution window. Keep bulk telemetry off the approval path and keep stopping independent of disk writes.
+- **Grouped evidence trades crash visibility for fewer commits.** Deferring up to two dispatch/receipt or suppression rows cuts transaction counts at high rates, at the cost of losing that recent un-flushed evidence if the supervisor crashes.
+- **Hold bounds and reserves trade refusals for fewer overruns.** Tightening the hold cap, authorization horizon, and execution reserve prevents marginal late starts, though reserves cannot force an OS scheduler to wake on time.
+- **Preemption depends on delivery latency.** Active preemption cuts old effects short only when revocation reaches the pack before the hold would naturally finish.
+- **Independent timers and persistent/async IPC isolate stalls.** A separate Linux `timerfd` controller enforces hold expiry during an executor freeze, a persistent Unix socket removes per-exchange connection churn under load, and an asynchronous IPC worker keeps heartbeats and cancellations responsive while a controller reply is delayed.
+
 ## First integration check
 
 Delay a queued command in the mock until its expiry. Stall the supervisor across that instant. Verify from the mock's own clock and event history that it advanced and refused the start. A silent mock could also produce zero starts.
@@ -186,4 +206,4 @@ Select fault durations with `--delays 0 50 1000` or load cases with `--rates 100
 
 ## Trade-off
 
-Timing variation makes failures harder to explain. Use two simulation settings to investigate them. **Standard** pauses between calls while preserving observation limits. **Privileged** allows inspection of simulator state and exploratory resets. Report these results separately from Realtime trials.
+Timing variation makes failures harder to explain. Use [Standard and Privileged](../concepts.md#three-evaluation-settings) simulation settings alongside Realtime to investigate them. **Standard** pauses between calls while preserving observation limits. **Privileged** allows inspection of simulator state and exploratory resets. Report these results separately from Realtime trials.

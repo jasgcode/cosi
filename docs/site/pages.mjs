@@ -1,6 +1,7 @@
 const groups = {
   "Start here": [
     ["Getting started", "index", "docs/index.md"],
+    ["Concepts and mental model", "concepts", "docs/concepts.md"],
     ["Compare two handoffs", "handoff", "docs/researcher.md"],
     ["Python experiments", "python", "README.md"],
     ["Agent CLI", "agent", "docs/agent.md"],
@@ -23,6 +24,8 @@ const groups = {
     ["One supervisor per cell", "decisions/supervisor", "docs/decisions/0001-modular-monolith.md"],
     ["Replayable decisions", "decisions/kernel", "docs/decisions/0002-pure-decision-kernel.md"],
     ["Realtime evaluation", "decisions/realtime", "docs/decisions/0003-realtime-first.md"],
+    ["Typed action IR", "decisions/action-ir", "docs/decisions/0004-typed-action-ir.md"],
+    ["Observable evidence", "decisions/evidence", "docs/decisions/0005-observable-evidence.md"],
   ],
   Development: [["Contributing", "contributing", "CONTRIBUTING.md"]],
 }

@@ -160,7 +160,7 @@ If meaning is unclear, compare two inputs for the same action. For ownership, sp
 
 ## Build the first shared-robot trial
 
-**Next for v0.** Compare A alone with A, B and observer C on one mock resource. Make the ownership history, delayed commands and missing evidence easy to inspect. Use SQLite when the trial needs offline replay. Count missed deadlines in the results.
+**Current status.** Paired scripted studies (`stay`, `copy`, `switch`, and `lost` confirmation) already run through `cosi.experiments` with SHA-256 run-bound sessions, SQLite journals, offline replay, and `results.jsonl`. Live Realtime combined trials with A, B, and observer C sharing continuous camera/joint observations, multi-sample trajectories, and physical hardware motion packs remain open. Compare A alone with A, B and observer C on one mock resource, make ownership history, delayed commands and missing evidence easy to inspect, and count missed deadlines in the results.
 
 Keep [storage-load measurements](decisions/0003-realtime-first.md#storage-load) available for diagnosis. Revisit device placement or checkpoint scheduling when a concrete deployment needs a timing target.
 
@@ -175,8 +175,10 @@ Keep [storage-load measurements](decisions/0003-realtime-first.md#storage-load) 
 | [Durable journal](reference/command-lifecycle.md#durable-decision-journal) | Both executors run 20 cases. Kill the supervisor before release and after a start. Recover the same approval with unknown execution. Check [grouped evidence](reference/command-lifecycle.md#grouped-evidence) through rollback, lost acknowledgment and idle flushes. |
 | [Offline replay](reference/command-lifecycle.md#offline-decision-replay) | Recompute decisions and identify the first mismatch. Preserve unknown execution outcomes without contacting a device. |
 | [Scientific episodes](reference/command-lifecycle.md#scientific-episodes) | Both mocks run 16 scripted cases. Rescore the saved attempt independently from decision replay. Withhold confirmation and separate a blocked transfer from missing tracking evidence. |
-| [Experiment manifests](reference/command-lifecycle.md#experiment-manifests) | Python and Rust run paired scripted reversals. The Python package accepts policy functions and scores each comparison on its own complete pairs. |
-| Combined trial | Run A, B and observer C together. Delay 42, then repeat with a lost retirement report. Measure queue delay, observation age at application, deadline misses and time to the last old effect. |
+| [Experiment manifests](reference/command-lifecycle.md#experiment-manifests) | Python and Rust run paired scripted reversals. The Python package accepts policy functions, binds attempts to `run.json`, and scores each comparison on its own complete pairs. |
+| [Read-only packs](reference/pack-design.md) | `cosi-ur7e`, `cosi-realsense`, `cosi-sim` observations, `cosi-efe`, and `packs/rviz` validate reader access, schemas, clock monotonicity, and publication gaps without motion authority. |
+| [Lockstep MuJoCo](../packs/sim/README.md#lockstep-execution-in-mujoco) | `cosi_sim.execution.Lockstep` and `Plant` verify position-servo binding, whole-step holds, release latching, preemption, retirement draining, and fail-closed session sealing. |
+| Combined trial | Run A, B and observer C together under Realtime. Delay 42, then repeat with a lost retirement report. Measure queue delay, observation age at application, deadline misses and time to the last old effect. |
 
 The early mock tests isolate execution with scripted inputs. Require the full [command lifecycle](reference/command-lifecycle.md) before claiming end-to-end behavior.
 
@@ -202,9 +204,9 @@ flowchart TD
 - **Robot or simulator.** Check the configured pack's capabilities against the trial. Add a pack only for missing backend support.
 - **Executor.** Measure the time to the last old effect under load. Compare it with the trial's required bound before choosing a native implementation.
 
-For read-only integration, start with the [UR7e pack](../packs/ur7e/README.md) and [binding checks](reference/pack-design.md). The [Lyrical mock check](../packs/ur7e/README.md#check-the-lyrical-mock) passed. Next, verify the physical arm’s identity and capture a read-only trace before claiming hardware compatibility.
+For read-only integration, start with the [UR7e pack](../packs/ur7e/README.md), [RealSense pack](../packs/realsense/README.md), and [binding checks](reference/pack-design.md). The [Lyrical mock check](../packs/ur7e/README.md#check-the-lyrical-mock) passed. Next, verify the physical arm’s identity and capture a read-only trace before claiming hardware compatibility.
 
-For a simulated arm, [check joint order and clock identity](../packs/sim/README.md) against the same pose in each backend. For [Embodied First Exam](../packs/efe/README.md), bind the service’s public observations in the expected setting. Keep benchmark grades separate from COSI tracking scores.
+For a simulated arm, [check joint order and clock identity](../packs/sim/README.md) against the same pose in each backend, or test position-servo control with [MuJoCo lockstep execution](../packs/sim/README.md#lockstep-execution-in-mujoco). For [Embodied First Exam](../packs/efe/README.md), bind the service’s public observations in the expected setting. Keep benchmark grades separate from COSI tracking scores.
 
 For motion, start with the mock, then test a simulator pack. Check a ROS 2 or hardware pack separately. If the controller can start queued work after the pack loses control, changing languages cannot close that gap.
 

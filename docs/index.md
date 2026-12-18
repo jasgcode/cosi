@@ -2,6 +2,8 @@
 
 COSI lets you study how agents share a robot. Run a scripted handoff, inspect who had control and compare what each agent actually did.
 
+New to COSI? Start with [Concepts and mental model](concepts.md) for the core vocabulary, evidence chain, timeouts and evaluation settings.
+
 ## Install COSI
 
 Start with Git and Python 3.14. Clone the [COSI repository](https://github.com/jasgcode/cosi) and install the package in an isolated environment. If you already have a checkout, skip the first two commands and work from the project root.
@@ -47,6 +49,6 @@ Open the directory printed above. Calling `summarize` reads this evidence offlin
 
 ## Try a handoff
 
-What if the first agent stops but its confirmation never arrives? [Compare two handoffs](researcher.md) to see how that changes the score. You can also [bring your own policy](../README.md#run-a-python-experiment) or [run a study from an agent](agent.md).
+What if the first agent stops but its confirmation never arrives? [Compare two handoffs](researcher.md) to see how that changes the score. You can also [bring your own policy](../README.md#run-a-python-experiment), [run a study from an agent](agent.md) or read the [system architecture](architecture.md).
 
-For recorded observations, try the [read-only UR7e pack](../packs/ur7e/README.md). It runs separately from the scripted study. COSI provides no hard real-time guarantees.
+For robot and simulation adapters, see [UR7e observations](../packs/ur7e/README.md), [RealSense observations](../packs/realsense/README.md), [MuJoCo and Isaac](../packs/sim/README.md), [Embodied First Exam](../packs/efe/README.md) and the [RViz cell view](../packs/rviz/README.md). They run separately from the scripted study. COSI provides no hard real-time guarantees.

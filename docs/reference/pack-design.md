@@ -1,16 +1,16 @@
 # Robot packs
 
-**Current prototype.** The optional [UR7e pack](../../packs/ur7e/README.md) reads six joint positions from captured messages. It checks access, stops on clock regressions and [reports gaps between numbered publications](../../packs/ur7e/README.md#reading-continuity). The capture helper and pack passed a [Lyrical driver mock check](../../packs/ur7e/README.md#check-the-lyrical-mock). The [RealSense pack](../../packs/realsense/README.md) binds multiple RGB and depth sources to the camera buffers. Its Lyrical trials used synthetic publishers. The experiment runner still uses the Python and Rust mocks.
+**Current prototype.** The optional [UR7e pack](../../packs/ur7e/README.md) reads six joint positions from captured messages. It checks access, stops on clock regressions and [reports gaps between numbered publications](../../packs/ur7e/README.md#reading-continuity). The capture helper and pack passed a [Lyrical driver mock check](../../packs/ur7e/README.md#check-the-lyrical-mock). The [RealSense pack](../../packs/realsense/README.md) binds multiple RGB and depth sources to the camera buffers. Its Lyrical trials used synthetic publishers.
 
-Use the [MuJoCo and Isaac adapters](../../packs/sim/README.md) for named joint positions from a simulation you own. Use the [Embodied First Exam pack](../../packs/efe/README.md) for a benchmark’s public proprioception. The exam service controls observation access and timing even if the underlying physics engine is familiar.
+Use the [MuJoCo and Isaac adapters](../../packs/sim/README.md) for named joint positions from a simulation you own, and [MuJoCo lockstep execution](../../packs/sim/README.md#lockstep-execution-in-mujoco) for position-servo control against a `Plant` subprocess or double. Use the [Embodied First Exam pack](../../packs/efe/README.md) for a benchmark’s public proprioception. The exam service controls observation access and timing even if the underlying physics engine is familiar. The core experiment runner still uses the Python and Rust mocks.
 
 The [optional RViz view](../../packs/rviz/README.md) reads ROS topics alongside the packs. Its displays provide a visual check of the setup. Pack binding, authorization and evidence collection remain separate.
 
-**Design direction.** Shared capability resolution, automatic recording of bindings and hardware conformance remain proposed.
+**Design direction.** Shared capability resolution, automatic recording of bindings and hardware motion conformance remain proposed.
 
 ## What should a pack know?
 
-A study requests six named joint positions in radians. A lab selects one arm. A pack translates the deployment’s native data into the study’s representation. COSI decides whether the available evidence meets the study’s requirements.
+A study requests six named joint positions in radians. A lab selects one arm. A pack translates the deployment’s native data into the study’s representation. COSI decides whether the available evidence meets the study’s requirements. Keeping endpoint discovery inside the adapter and compatibility checks inside COSI prevents different backends from silently applying different acceptance rules, and keeps read-only observation packs distinct from control-capable packs.
 
 | Input | Owner | Example |
 | --- | --- | --- |
@@ -23,7 +23,7 @@ A study requests six named joint positions in radians. A lab selects one arm. A 
 
 1. Check reader permission. An observer needs no control grant.
 2. Probe one unambiguous source with a bounded wait. Buffer the first complete sample.
-3. Compare the declared schema and observed source with the deployment and requirements. Reject missing capabilities with a specific reason.
+3. Compare the declared schema and observed source with the deployment and requirements. Reject missing capabilities with a specific reason (`describe` → probe → resolve → admit).
 4. Record the resolved binding or setup failure against the attempt. Preserve the original experiment definition.
 5. Deliver the buffered sample once. Match subsequent positions by joint name, including the configured prefix. Interrupt the attempt on a publisher change.
 
