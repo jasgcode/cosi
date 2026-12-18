@@ -1,20 +1,20 @@
 const groups = {
   "Start here": [
     ["Getting started", "index", "docs/index.md"],
-    ["Concepts and mental model", "concepts", "docs/concepts.md"],
     ["Compare two handoffs", "handoff", "docs/researcher.md"],
-    ["Python experiments", "python", "README.md"],
+    ["Compare policies in Python", "python", "docs/python.md"],
     ["Agent CLI", "agent", "docs/agent.md"],
   ],
   "Robot packs": [
+    ["Choose a pack", "packs", "docs/reference/pack-design.md"],
     ["UR7e observations", "ur7e", "packs/ur7e/README.md"],
     ["RealSense observations", "realsense", "packs/realsense/README.md"],
     ["MuJoCo and Isaac", "sim", "packs/sim/README.md"],
     ["Embodied First Exam", "efe", "packs/efe/README.md"],
     ["Inspect the cell in RViz", "rviz", "packs/rviz/README.md"],
-    ["Pack design", "packs", "docs/reference/pack-design.md"],
   ],
   "System design": [
+    ["How handoffs work", "concepts", "docs/concepts.md"],
     ["Architecture", "architecture", "docs/architecture.md"],
     ["Command lifecycle", "lifecycle", "docs/reference/command-lifecycle.md"],
     ["Streaming observations", "streaming", "docs/reference/observation-streaming.md"],
@@ -27,7 +27,10 @@ const groups = {
     ["Typed action IR", "decisions/action-ir", "docs/decisions/0004-typed-action-ir.md"],
     ["Observable evidence", "decisions/evidence", "docs/decisions/0005-observable-evidence.md"],
   ],
-  Development: [["Contributing", "contributing", "CONTRIBUTING.md"]],
+  Development: [
+    ["Contributing", "contributing", "CONTRIBUTING.md"],
+    ["Commands and model checks", "verification", "docs/reference/verification.md"],
+  ],
 }
 
 export const pages = new Map(

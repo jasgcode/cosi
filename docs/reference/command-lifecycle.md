@@ -2,9 +2,17 @@
 
 An approval records permission at a point in time. A start requires separate evidence from the pack. The evaluation harness scores the task independently of both. See [0005. Separate decisions, execution and scores](../decisions/0005-observable-evidence.md).
 
+| Question | Section |
+| --- | --- |
+| Who can submit a command? | [Supervisor](#in-memory-supervisor) and [ownership transfer](#ownership-transfer) |
+| Which decisions survive a crash? | [Journal options](#choosing-a-journal-writer) and [replay](#offline-decision-replay) |
+| How do I resume or score a study? | [Experiment manifests](#experiment-manifests) and [episodes](#scientific-episodes) |
+| How long can a target run? | [Execution bounds](#bounded-execution), [cancellation](#individual-cancellation) and [preemption](#active-preemption) |
+| What happens if a process freezes? | [Watchdog](#local-watchdog) and [independent controller](#independent-controller) |
+
 ## What the kernel checks today
 
-The [action tests](../../tests/kernel/test_actions.py) cover conversion and current access. A positive integer `hold_ns` describes one requested hold interval. The space sets its maximum. The mock fixture uses 20 ms. After the interval, the sample supplies no further targets. Controller behavior at that boundary is still unspecified.
+The [action tests](../../tests/kernel/test_actions.py) cover conversion and current access. A positive integer `hold_ns` describes one requested hold interval. The space sets its maximum. The mock fixture uses 20 ms. At the end of a hold, behavior depends on the backend. The scripted scorer retains the last started target. The [MuJoCo pack](../../packs/sim/README.md#lockstep-execution-in-mujoco) replaces it with the measured pose. Neither outcome proves the joint has settled.
 
 [Authorization](../../src/cosi/kernel/authorization.py) binds the immutable target to the current owner, generation, session, command ID and time window. The Python supervisor checks authority and remaining time again at dispatch. The harness can delay delivery after that check.
 
@@ -154,7 +162,7 @@ An interrupted session can match through the last committed event. A match leave
 
 ## Experiment manifests
 
-Use the [Python example](../../README.md#run-a-python-experiment) first. The installed `cosi.experiments` package accepts an `Experiment` or builds one with `Experiment.from_dict(settings)`. Pass ordinary Python values from your own configuration system. The shipped experiment supports one scripted reversal, one joint and at most one handoff.
+Use the [Python example](../python.md) first. The installed `cosi.experiments` package accepts an `Experiment` or builds one with `Experiment.from_dict(settings)`. Pass ordinary Python values from your own configuration system. The shipped experiment supports one scripted reversal, one joint and at most one handoff.
 
 - **Plan.** `plan(directory, study)` freezes a versioned `manifest.json` and ordered `assignments.jsonl` before launching anything. The plan ID covers the resolved settings and assignment digest. `load_plan(directory)` checks both. Each scenario and repetition gets all conditions in a shared group. The seed rotates order. It does not randomize the task or make repeats independent.
 - **Run.** `run(study, output=directory, policies=bindings)` plans and executes. Omit `output` for a new run on each iteration. `run(directory, policies=bindings)` continues only unstarted assignments. Use one writer per directory. Existing attempts, including failures and uncertain work, remain intact. Use `retry(directory, episode_id, policies=bindings)` for a separate attempt under `retries/`. Retries stay outside the original comparison.
@@ -359,4 +367,4 @@ An allowed access check answers who may use an interface now. Command validation
 
 For this ordering, both mock processes record exactly one start, `[43]`. If 42 arrives before invalidation and starts, it must end before B takes control.
 
-The [model checks](../../README.md#check-the-handoff) cover the handoff. The scripted tests exercise deadlines and duplicate deliveries separately. The optional journal preserves supervisor evidence. The mock has no restart protocol.
+The [model checks](verification.md#check-the-handoff) cover the handoff. The scripted tests exercise deadlines and duplicate deliveries separately. The optional journal preserves supervisor evidence. The mock has no restart protocol.

@@ -1,8 +1,6 @@
-# MuJoCo and Isaac joint observations
+# MuJoCo execution and simulator observations
 
-Use the same [UR7e reader](../ur7e/README.md) for named arm joints across simulators, or run lockstep position-servo control in MuJoCo through `cosi_sim.execution` and `cosi_sim.plant`. The optional `cosi-sim` package connects COSI to an existing simulation. The host owns the scene, physics stepping, resets and any motion.
-
-Read-only observation capture supports joint positions only across MuJoCo, Isaac Sim and Isaac Lab. Lockstep control is implemented for MuJoCo radian position servos.
+Use the same [UR7e reader](../ur7e/README.md) for named joint positions in MuJoCo, Isaac Sim and Isaac Lab. For read-only capture, the simulator host owns stepping and resets. For [lockstep execution](#lockstep-execution-in-mujoco), a dedicated MuJoCo worker owns a fresh world. Only that worker writes to its actuators and steps physics.
 
 ## Capture in the simulator
 
@@ -78,16 +76,35 @@ Run `pixi run --locked just test tests/contracts/test_sim_packs.py` for SDK-free
 
 ## Lockstep execution in MuJoCo
 
-Use [Lockstep](cosi_sim/execution.py) and [Plant](cosi_sim/plant.py) to drive a MuJoCo arm one physics step at a time under the COSI [Supervisor](../../src/cosi/supervisor/session.py). `Lockstep` wraps the standard pack contract with preemption latency equal to one physics timestep and delegates stepping over a line-delimited JSON exchange. For an external MuJoCo interpreter, `worker(scene, python=..., keyframe="home")` launches `plant.py` in an isolated subprocess over a Unix socketpair.
+Run the host code below in Python 3.14. From the repository root, install the core and both optional packages with `python -m pip install . ./packs/sim ./packs/ur7e`. On Linux x86-64 the project’s Pixi environment already exposes them. For a real scene, point the worker at an interpreter that has MuJoCo installed. It can differ from the host interpreter.
+
+In lockstep mode, the world waits while your policy thinks. The [supervisor](../../src/cosi/supervisor/session.py) decides whether a command may run. [Lockstep](cosi_sim/execution.py) schedules an authorized command. The [worker](cosi_sim/plant.py) applies it one physics step at a time and returns the measured angles and velocities.
 
 At bind time, `Plant` checks that simulation time starts at zero with a whole-nanosecond timestep, maps each `prefix + joint` hinge joint to a single enabled radian position servo, and rejects joint spaces whose limits exceed the model’s joint or actuator bounds. Unbound actuators (such as a gripper) are left untouched.
 
-- **Time and boundaries.** `handle()` processes `receive`, `cancel` and `retire` at the current simulation clock without stepping physics, rejecting fractional holds (`unaligned_hold`) and future start times (`too_early`). Only `tick()` advances `now_ns` by `timestep_ns`.
-- **Release and retirement.** On the final tick of a hold or after preemption, `Plant` latches the measured `qpos` into `ctrl` (`release=True`) so the arm does not keep driving toward an expired target. During `retire`, `Lockstep` reports `draining` until the active hold preempts and returns `retired` before a successor can receive work.
-- **Fail-closed sessions.** Any transport timeout, unexpected clock change or out-of-range control emits `controller_unknown` and seals the `Lockstep` session (`RuntimeError` on further calls) until a fresh session is bound.
+- **Time.** `handle()` processes `receive`, `cancel` and `retire` without stepping physics. Fractional holds return `unaligned_hold` and future starts return `too_early`. Each acknowledged active `tick()` advances the clock by one timestep. Idle ticks leave the world paused.
+- **Release.** Pending cancellation takes zero steps. Active cancellation requests release after one more step. On release the worker copies the measured angles into the servo targets once. A completed hold proves elapsed input duration. Check velocity and tracking error separately to determine whether the arm settled or reached the target.
+- **Handoff.** If retirement returns `draining`, finish the active tick, forward its reports, then send the same retirement request again. A successor stays blocked until the supervisor observes the matching `retired` report.
+- **Lost evidence.** An ambiguous step returns `controller_unknown` and blocks further calls. Close the worker and start a new session with a fresh ID. Never replay the uncertain step. A target rejected before execution leaves the simulation unchanged.
+
+If you have the UR7e scene, [compare against direct MuJoCo](#run-the-ur7e-twin-comparison). Otherwise, [try one hold](#apply-one-target-for-20-ms) with the example stand-in below.
+
+### Run the UR7e twin comparison
+
+The checkout does not include the twin assets. Set `TWIN_SCENE` to the local scene XML and `TWIN_PY` to the Python interpreter with MuJoCo installed. The [comparison](../../tests/contracts/check_mujoco_twin.py) expects the cart twin's `home` keyframe at time zero, a 2 ms timestep, `ur_` joint names, and the six named UR arm servos. The example uses a ±2 radian command range. Keep the scene and its assets together. No ROS connection, renderer or physical arm is required.
+
+```bash
+python tests/contracts/check_mujoco_twin.py "$TWIN_SCENE" "$TWIN_PY"
+```
+
+The harness runs 100 full 20 ms commands, cancels one and retires one during a handoff. It compares each of 1,008 physics steps against a separate direct MuJoCo run. Each maximum absolute error must be below `1e-12` for joint positions, velocities and post-step controls. This checks the adapter against the same model. It cannot establish physical fidelity or wall-clock deadlines.
+
+### Apply one target for 20 ms
+
+Define this function in the host Python session. It requests a 0.05 radian change to the first joint. Keep the pack and worker in the trusted experiment loop. Give each policy its own supervisor client.
 
 ```python
-from types import SimpleNamespace
+from uuid import uuid4
 
 from cosi.kernel.actions import JointSpace, JointTarget
 from cosi.kernel.authorization import ExecutionLimits
@@ -95,15 +112,68 @@ from cosi.kernel.resources import Cell, Interface, ResourceMap
 from cosi.kernel.step import Owned
 from cosi.supervisor import Supervisor
 from cosi_sim.execution import Lockstep
-from cosi_sim.plant import Plant
 from cosi_ur7e import UR7e
 
-dt_ns = 2_000_000
-hold_ns = 10 * dt_ns
+hold_ns = 20_000_000
 space = JointSpace(
     "arm-v1", "position", "arm", UR7e().describe().joints, ((-2, 2),) * 6, 2 * hold_ns
 )
-limits = ExecutionLimits(2 * hold_ns, 4 * hold_ns)
+
+
+def run_hold(exchange):
+    session = uuid4().hex
+    limits = ExecutionLimits(2 * hold_ns, 4 * hold_ns)
+    pack = Lockstep(session, 1, space, limits, exchange, prefix="ur_")
+    cell = Cell(
+        ResourceMap(session, (Interface("position", "arm", "control"),), {}),
+        {"arm": Owned("a", 1)},
+    )
+    supervisor = Supervisor(cell, space, limits, clock=lambda: pack.now_ns)
+    client = supervisor.client("a")
+    target = pack.state["positions_rad"].copy()
+    target[0] += 0.05
+    action = JointTarget(space, tuple(target), hold_ns)
+    reply = client.submit("move", action, expires_ns=2 * hold_ns)
+    if reply.command_id is None:
+        raise RuntimeError(reply.outcome)
+    dispatch = supervisor.dispatch(reply.command_id)
+    if dispatch.message is None:
+        raise RuntimeError(dispatch.outcome)
+    receipt = supervisor.observe(pack.handle(dispatch.message))
+    if receipt != "received":
+        raise RuntimeError(receipt)
+    for _ in range(hold_ns // pack.timestep_ns):
+        for report in pack.tick():
+            supervisor.observe(report)
+            if report["event"] == "controller_unknown":
+                raise RuntimeError("Close the worker and start a new session")
+    print(client.status("move").execution, pack.now_ns)
+    print("Requested", target[0], "measured", pack.state["positions_rad"][0])
+    return pack
+```
+
+**With the twin**, export `TWIN_SCENE` and `TWIN_PY` before starting Python. Run the function with a fresh worker.
+
+```python
+import os
+from pathlib import Path
+
+from cosi_sim.execution import worker
+
+with worker(Path(os.environ["TWIN_SCENE"]), python=Path(os.environ["TWIN_PY"])) as send:
+    pack = run_hold(send)
+```
+
+**Without MuJoCo**, run the following replacement for the worker block. It uses a small Python model to demonstrate the protocol. Its motion is synthetic.
+
+<details>
+<summary>Run the example with a stand-in for the six servos</summary>
+
+```python
+from types import SimpleNamespace
+
+from cosi_sim.plant import Plant
+
 model = SimpleNamespace(
     opt=SimpleNamespace(timestep=0.002, disableflags=0, disableactuator=0),
     njnt=6,
@@ -138,28 +208,12 @@ def step(m, d):
         d.qpos[i] += 0.1 * d.qvel[i]
 
 
-pack = Lockstep("trial", 1, space, limits, Plant(data, step).handle, prefix="ur_")
-cell = Cell(
-    ResourceMap("trial", (Interface("position", "arm", "control"),), {}),
-    {"arm": Owned("a", 1)},
-)
-supervisor = Supervisor(cell, space, limits, clock=lambda: pack.now_ns)
-client = supervisor.client("a")
-target = (0.1, 0.2, 0.3, 0.4, 0.5, 0.6)
-reply = client.submit(
-    "move", JointTarget(space, target, hold_ns), expires_ns=2 * hold_ns
-)
-assert reply.command_id == 1
-supervisor.observe(pack.handle(supervisor.dispatch(1).message))
-reports = [report for _ in range(10) for report in pack.tick()]
-for report in reports:
-    supervisor.observe(report)
-assert [(r["event"], r["at_ns"]) for r in reports] == [
-    ("started", 0),
-    ("completed", hold_ns),
-]
-assert client.status("move").execution == "completed"
+pack = run_hold(Plant(data, step).handle)
 assert pack.state["controls_rad"] == pack.state["positions_rad"]
 ```
 
-Run `pixi run --locked just test tests/contracts/test_mujoco.py` for the 14 contract tests covering actuator mapping, cancellation, generation fencing and session sealing. With a MuJoCo Python environment, [check_mujoco_twin.py](../../tests/contracts/check_mujoco_twin.py) checks 102 commands, preemption and handoff against `mujoco.mj_step` within `1e-12`.
+</details>
+
+Both paths should print `completed 20000000`. The second line shows why completion and tracking need separate checks. The worker held the input for 20 ms, but the measured angle can still differ from the requested angle.
+
+Run `pixi run --locked just test tests/contracts/test_mujoco.py` for the 20 contract cases covering binding, execution windows, duplicate and stale commands, cancellation, ownership transfer, missing acknowledgements and resets.

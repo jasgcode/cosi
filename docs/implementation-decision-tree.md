@@ -1,5 +1,7 @@
 # What to implement next
 
+Use this guide when adding a capability to COSI. To run an existing study, start with [the handoff tutorial](researcher.md). To connect a simulator or sensor, [choose a pack](reference/pack-design.md).
+
 Pick one claim about a command. Follow the tree to a task, then repeat with the same example until the behavior has a test.
 
 ## Start with the handoff

@@ -8,6 +8,12 @@ capture → bounded buffer → snapshot → one inference job → proposal
 controller ← Python or Rust executor ← dispatch ← authorization
 ```
 
+For a first two-camera example, [select wrist and overhead frames](../../packs/realsense/README.md#select-two-views-offline). The timing trials below use development tools in the checkout. They run separately from the [scripted experiment](../python.md).
+
+## Select frames from several sources
+
+A snapshot is the group of frames a policy sees together. **Age** is the time since capture. **Skew** is the difference between the newest capture times across sources. A wrist image and an overhead image can both be recent and still be too far apart to use together.
+
 Use a shared `after` cursor only for sources with a common sequence counter. Both scalar and camera selection wait until each source's newest frame exceeds the cursor. They check gaps within each requested history, then age and skew across sources. FIFO selection requires one scalar stream. For independently numbered sources omit the shared cursor.
 
 ## Follow a frame

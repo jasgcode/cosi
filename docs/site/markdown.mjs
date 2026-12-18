@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { existsSync, statSync } from 'node:fs'
 import { dirname, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { renderMermaidSVG } from 'beautiful-mermaid'
@@ -25,8 +25,10 @@ export function repositoryMarkdown({ base }) {
         const route = slug === 'index' ? base : base + slug + '/'
         node.url = hash ? route + '#' + hash : route
       } else {
-        node.data = { hName: 'span', hProperties: { title: source } }
-        node.type = 'repositoryPath'
+        const kind = statSync(path).isDirectory() ? 'tree' : 'blob'
+        const url = new URL(`https://github.com/jasgcode/cosi/${kind}/main/${source}`)
+        if (hash) url.hash = hash
+        node.url = url.href
       }
     })
 

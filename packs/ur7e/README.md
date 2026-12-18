@@ -8,7 +8,7 @@ Use the [MuJoCo and Isaac adapters](../sim/README.md) to read the same six joint
 
 ## Try a recorded sample
 
-From the repository root enter the [Pixi environment](../../README.md#check-the-handoff) with `pixi shell`. Alternatively, install both local packages in a Python 3.14 environment with `python -m pip install . ./packs/ur7e`.
+From the repository root enter the [Pixi environment](../../docs/index.md) with `pixi shell`. Alternatively, install both local packages in a Python 3.14 environment with `python -m pip install . ./packs/ur7e`.
 
 ```python
 from dataclasses import asdict

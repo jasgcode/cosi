@@ -30,6 +30,7 @@ def workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         ("docs/index.md", 1),
         ("packs/realsense/README.md", 1),
         ("README.md", 1),
+        ("docs/python.md", 2),
         ("docs/researcher.md", 2),
         ("docs/reference/command-lifecycle.md", 3),
     ],
@@ -112,17 +113,20 @@ def test_sim_replay() -> None:
     session = {"data": SimpleNamespace(model=model, qpos=range(6), time=0.125)}
     exec(capture, session)
     exec(save, session)
-    replay, _ = blocks("packs/sim/README.md", "python")
+    replay, _, _, _ = blocks("packs/sim/README.md", "python")
     reader: dict[str, Any] = {}
     exec(replay, reader)
     assert reader["sample"].positions_rad == tuple(range(6))
 
 
 def test_sim_lockstep() -> None:
-    _, lockstep = blocks("packs/sim/README.md", "python")
+    _, lockstep, twin, stand_in = blocks("packs/sim/README.md", "python")
     session: dict[str, Any] = {}
     exec(compile(lockstep, "packs/sim/README.md lockstep example", "exec"), session)
+    compile(twin, "packs/sim/README.md twin example", "exec")
+    exec(compile(stand_in, "packs/sim/README.md stand-in", "exec"), session)
     assert session["pack"].now_ns == session["hold_ns"]
+    assert session["pack"].state["tick"] == 10
 
 
 def test_exam_replay() -> None:

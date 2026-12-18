@@ -1,14 +1,10 @@
 # Run and verify a study as an agent
 
-Use `cosi agent` for scripted studies with built-in policies. Use the [Python API](../README.md#run-a-python-experiment) for callbacks. To change COSI itself, follow [AGENTS.md](../AGENTS.md) and the [verification guide](../CONTRIBUTING.md#run-the-verification-suite).
-
-For the [UR7e observation pack](../packs/ur7e/README.md), run `pixi run --locked just test tests/contracts/test_ur7e.py`. For [RealSense](../packs/realsense/README.md), run `pixi run --locked just test tests/realtime/test_realsense.py`. The CLI below uses scripted mocks only.
-
-For [simulated joint positions](../packs/sim/README.md), [MuJoCo lockstep execution](../packs/sim/README.md#lockstep-execution-in-mujoco) or [Embodied First Exam](../packs/efe/README.md), run `pixi run --locked just test tests/contracts/test_sim_packs.py tests/contracts/test_mujoco.py tests/contracts/test_efe.py`. These tests use doubles. Record the runtime, model and clock separately for live trials.
+Use `cosi agent` to run the [two handoffs](researcher.md) with built-in policies. The CLI runs scripted mocks only. Use the [Python API](python.md) for callbacks. To change COSI itself, follow [AGENTS.md](../AGENTS.md) and the [verification guide](../CONTRIBUTING.md#run-the-verification-suite).
 
 ## Plan before launching
 
-From the repository root run `pixi install --locked` and enter `pixi shell`. An existing Python 3.14 environment with COSI installed also works. Use one writer per study. In Bash, create a fresh directory for the [matched handoff example](researcher.md).
+[Install COSI](index.md) and activate that environment. Use one writer per study. In Bash, create a fresh directory for the [matched handoff example](researcher.md).
 
 ```bash
 study=$(mktemp -d) || exit 1
@@ -46,3 +42,9 @@ After execution, save the `run_id` from `run.json` alongside the plan ID. If res
 - **Interrupted run.** Inspect `assignments.jsonl` and `episodes/`. Running the saved plan starts only assignments without attempt directories. Summarize to see incomplete attempts.
 - **Missing score.** Inspect `results.jsonl` for `termination`, `tracking_gap` and the affected episode ID. Keep unknown values distinct from zero.
 - **Retry.** Use [Python retry](reference/command-lifecycle.md#experiment-manifests) to preserve the original attempt. Changed settings require a fresh plan. Keep the run directory until the researcher has the artifacts.
+
+## Check an adapter separately
+
+For the [UR7e observation pack](../packs/ur7e/README.md), run `pixi run --locked just test tests/contracts/test_ur7e.py`. For [RealSense](../packs/realsense/README.md), run `pixi run --locked just test tests/realtime/test_realsense.py`.
+
+For [simulated joint positions](../packs/sim/README.md), [MuJoCo lockstep execution](../packs/sim/README.md#lockstep-execution-in-mujoco) or [Embodied First Exam](../packs/efe/README.md), run `pixi run --locked just test tests/contracts/test_sim_packs.py tests/contracts/test_mujoco.py tests/contracts/test_efe.py`. These tests use doubles. Record the runtime, model and clock separately for live trials.

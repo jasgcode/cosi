@@ -1,16 +1,22 @@
-# Robot packs
+# Choose a pack
 
-**Current prototype.** The optional [UR7e pack](../../packs/ur7e/README.md) reads six joint positions from captured messages. It checks access, stops on clock regressions and [reports gaps between numbered publications](../../packs/ur7e/README.md#reading-continuity). The capture helper and pack passed a [Lyrical driver mock check](../../packs/ur7e/README.md#check-the-lyrical-mock). The [RealSense pack](../../packs/realsense/README.md) binds multiple RGB and depth sources to the camera buffers. Its Lyrical trials used synthetic publishers.
+A **pack** connects COSI to a particular simulator, sensor or robot interface. Choose one for the operation you need. A camera reader can supply an observation without granting anyone permission to move the arm.
 
-Use the [MuJoCo and Isaac adapters](../../packs/sim/README.md) for named joint positions from a simulation you own, and [MuJoCo lockstep execution](../../packs/sim/README.md#lockstep-execution-in-mujoco) for position-servo control against a `Plant` subprocess or double. Use the [Embodied First Exam pack](../../packs/efe/README.md) for a benchmark’s public proprioception. The exam service controls observation access and timing even if the underlying physics engine is familiar. The core experiment runner still uses the Python and Rust mocks.
+| I want to… | Use | What it can do today |
+| --- | --- | --- |
+| Track one joint without a simulator | [Python experiments](../python.md) | Built-in scripted Python or Rust mock. No pack installation required. |
+| Apply joint targets to a simulated arm | [MuJoCo execution](../../packs/sim/README.md#lockstep-execution-in-mujoco) | Step a dedicated simulation, cancel a hold and inspect the measured pose. |
+| Read joints from a running simulation | [MuJoCo, Isaac Sim or Isaac Lab](../../packs/sim/README.md#capture-in-the-simulator) | Capture named joint angles. The host advances the world. |
+| Inspect a UR7e recording or ROS 2 stream | [UR7e](../../packs/ur7e/README.md) | Read six joint angles. The Lyrical driver check used mock hardware. |
+| Read wrist and overhead images | [RealSense](../../packs/realsense/README.md) | Bind RGB and depth sources by camera identity. The ROS trials used synthetic publishers. |
+| Inspect the robot and cameras visually | [RViz](../../packs/rviz/README.md) | Display ROS topics alongside COSI. RViz does not authorize commands. |
+| Read a benchmark attempt | [Embodied First Exam](../../packs/efe/README.md) | Capture public joint and body measurements. The benchmark controls resets and grading. |
 
-The [optional RViz view](../../packs/rviz/README.md) reads ROS topics alongside the packs. Its displays provide a visual check of the setup. Pack binding, authorization and evidence collection remain separate.
-
-**Design direction.** Shared capability resolution, automatic recording of bindings and hardware motion conformance remain proposed.
+The experiment runner and the packs have separate entry points. Use `cosi.experiments.run` for the scripted study. For MuJoCo, the research loop calls the supervisor and the pack directly. There is no physical arm motion pack.
 
 ## What should a pack know?
 
-A study requests six named joint positions in radians. A lab selects one arm. A pack translates the deployment’s native data into the study’s representation. COSI decides whether the available evidence meets the study’s requirements. Keeping endpoint discovery inside the adapter and compatibility checks inside COSI prevents different backends from silently applying different acceptance rules, and keeps read-only observation packs distinct from control-capable packs.
+Suppose a study needs six named joint angles. The researcher specifies the required measurements. The lab selects the arm. The pack maps the native joint names into the order the study expects. A **binding** records which source supplies those values for one session.
 
 | Input | Owner | Example |
 | --- | --- | --- |
@@ -21,11 +27,13 @@ A study requests six named joint positions in radians. A lab selects one arm. A 
 
 ## Bind one observer
 
+The UR7e reader illustrates this pattern. Each pack currently handles its own setup. Shared capability checks and automatic recording of bindings remain design goals.
+
 1. Check reader permission. An observer needs no control grant.
-2. Probe one unambiguous source with a bounded wait. Buffer the first complete sample.
-3. Compare the declared schema and observed source with the deployment and requirements. Reject missing capabilities with a specific reason (`describe` → probe → resolve → admit).
+2. Select one unambiguous source. Keep the first complete sample for the reader.
+3. Compare the declared schema and observed source with the deployment and requirements. Reject missing capabilities with a specific reason.
 4. Record the resolved binding or setup failure against the attempt. Preserve the original experiment definition.
-5. Deliver the buffered sample once. Match subsequent positions by joint name, including the configured prefix. Interrupt the attempt on a publisher change.
+5. Deliver the buffered sample once. Match subsequent positions by joint name, including the configured prefix. Stop if the source changes.
 
 Keep the six values in one sample with source identity, source timestamp, clock domain and local receipt time. Only compute capture age across clocks with a verified mapping. Preserve missing measurements as gaps.
 
