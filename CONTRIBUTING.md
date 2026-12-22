@@ -60,25 +60,24 @@ To read the site locally, run `pixi run --locked just docs`. Use `just docs-dev`
 
 ## Publish a change
 
-Use [jj](https://jj-vcs.github.io/jj/) with one bookmark per PR. Plain Git works too. In an existing Git checkout, run `jj git init --colocate .` once.
-
-Start from the published main with a clean working copy:
+Work on a short-lived branch and open one PR for each. Start from the published main with a clean checkout:
 
 ```sh
-jj git fetch --remote origin
-jj new main@origin
+git fetch origin
+git switch --no-track -c review/delivery origin/main
 ```
 
-When the checks pass, commit and preview the push:
+When the checks pass, commit and read the full diff:
 
 ```sh
-jj commit -m "Exercise delayed delivery before invalidation"
-jj bookmark create review/delivery -r @-
-jj diff --from main@origin --to review/delivery
-jj git push --bookmark review/delivery --dry-run
+git add --all
+git commit -m "Exercise delayed delivery before invalidation"
+git diff origin/main...HEAD
 ```
 
-Push without `--dry-run` once you're authorized, then open the PR. To address review comments, commit again and run `jj bookmark move review/delivery --to @-`. Give each person or agent working at the same time a separate checkout.
+Once you're authorized to push, run `git push -u origin review/delivery` and open the PR. To address review comments, commit and push to the same branch. Give each person or agent working at the same time a separate checkout.
+
+You can use another Git client if you prefer. For [jj](https://jj-vcs.github.io/jj/), run `jj git init --colocate .` once and give each PR its own bookmark.
 
 ## Review checklist
 

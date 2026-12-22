@@ -24,7 +24,8 @@ Done means those checks pass and you have reported anything untested. For setup,
 - Keep the kernel pure. Pass state, time and events in. Keep I/O in the shell.
 - Report authorization, execution and physical motion as separate facts. Label model results as model results.
 - Write code that needs [no comments](CONTRIBUTING.md#code-style).
-- Put one behavior in each PR. Use the [jj workflow](CONTRIBUTING.md#publish-a-change) and preserve others' edits.
+- Put one behavior in each PR. Follow [the publishing steps](CONTRIBUTING.md#publish-a-change) and preserve others' edits.
+- Use Git, or jj if the checkout has a `.jj/` directory. Use one client at a time.
 
 ## Ask a human first
 
