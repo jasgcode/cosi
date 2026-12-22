@@ -19,10 +19,8 @@ jobs:
         with:
           pixi-version: v0.76.1
           run-install: false
-      - name: Install Rust
-        run: |
-          rustup toolchain install stable --profile minimal --component rustfmt,clippy
-          rustup default stable
+      - name: Install the Rust version pinned in rust-toolchain.toml
+        run: cargo --version
       - name: Install TLX
         working-directory: ${{ runner.temp }}
         run: |

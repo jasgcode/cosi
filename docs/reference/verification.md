@@ -4,7 +4,7 @@ Use this reference when changing COSI. For a first experiment, follow [Getting s
 
 ## Check the handoff
 
-Use Pixi and [TLX v0.3.0](https://github.com/tlaplus-x/tlx/releases/tag/v0.3.0) on Linux x86-64. Put the TLX executable on your PATH. The release archive is `tlx-x86_64-unknown-linux-gnu-v0.3.0.tar.gz`. Its SHA-256 is `02f8158864a0c9dd3796ba0d02ffbd37e46a3853830409ca76bb25212140c534`. The recipes verify the extracted binary separately. Install stable Rust with Cargo, Clippy and rustfmt for the full suite. TLX runs without a JVM.
+Use Pixi and [TLX v0.3.0](https://github.com/tlaplus-x/tlx/releases/tag/v0.3.0) on Linux x86-64. Put the TLX executable on your PATH. The release archive is `tlx-x86_64-unknown-linux-gnu-v0.3.0.tar.gz`. Its SHA-256 is `02f8158864a0c9dd3796ba0d02ffbd37e46a3853830409ca76bb25212140c534`. The recipes verify the extracted binary separately. Install [rustup](https://rustup.rs/) for the full suite. The first Cargo command installs the version pinned in [rust-toolchain.toml](../../rust-toolchain.toml). TLX runs without a JVM.
 
 Run the commands below from the repository root. Pixi supplies Python 3.14 and just. The [CI workflow](../../.github/workflows/check.yml) runs the same locked checks on pushes to main and pull requests.
 
