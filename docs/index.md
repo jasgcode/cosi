@@ -1,12 +1,12 @@
 # Getting started with COSI
 
-COSI helps you study what happens when two agents share a robot. In the first example, a Python script tracks one moving target. In the [handoff experiment](researcher.md), a second agent tries to take over while the target changes direction.
+COSI helps you study what happens when two agents share a robot. Its **supervisor** decides who may act. The next agent waits until the supervisor hears that the previous agent’s work has ended and its late commands will be rejected.
 
-The **supervisor** decides who may act. It blocks the next agent until it receives confirmation that the previous agent’s work has ended and late commands will be rejected. You can test this with a laptop and Python.
+You can try this on a laptop with Python. You don't need a robot.
 
 ## Install COSI
 
-On Linux or macOS, start with Git and Python 3.14. Clone the [COSI repository](https://github.com/jasgcode/cosi) and install the package in an isolated environment. If you already have a checkout, skip the first two commands and work from the project root.
+You need Git and Python 3.14 on Linux or macOS. If you already have a checkout, skip the first two commands.
 
 ```bash
 git clone https://github.com/jasgcode/cosi.git
@@ -16,11 +16,11 @@ source .venv/bin/activate
 python -m pip install .
 ```
 
-On Linux x86-64, you can use Pixi from the checkout. Run `pixi install --locked` and enter `pixi shell` instead. The Python mock runs without ROS, Rust or a robot.
+If you use Pixi on Linux x86-64, run `pixi install --locked` and `pixi shell` from the checkout instead.
 
 ## Check your installation
 
-Run this in Python from a writable directory. An **episode** is one attempt at the task. The default policy keeps control throughout this episode and commands half the target angle.
+Run this in Python. One agent keeps control and follows a moving target, commanding half the target angle.
 
 ```python
 from cosi.experiments import run, summarize
@@ -33,11 +33,11 @@ assert result["conditions"]["stay"]["mae_rad"] == 0.325
 assert summarize(result["directory"]) == result
 ```
 
-Expect a directory under `cosi-runs/` followed by `1 0.325`. One episode produced a score. The mock joint tracked the moving target with a mean absolute error of 0.325 radians. Lower is better. This scripted model has no physics, and the score includes time spent waiting for a command to start.
+You should see a directory under `cosi-runs/`, then `1 0.325`. One **episode**, or attempt at the task, was scored. On average the joint was 0.325 radians away from the target. Lower is better. This is a scripted model with no physics.
 
 ## Compare two handoffs
 
-[Run the matched pair](researcher.md) in the same Python environment. You’ll see how losing one message changes the mean error from 0.15 to 0.65 radians, even though both agents use the same policy. The guide shows how to trace that difference back to a refused request.
+[Run the matched pair](researcher.md) next. Losing one message raises the average error from 0.15 to 0.65 radians, even though both agents use the same policy. The guide shows you why.
 
 ## Find your results
 

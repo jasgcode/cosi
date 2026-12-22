@@ -17,4 +17,4 @@ Run `pixi run --locked just test tests/test_model_traces.py` to replay the contr
 
 Keep `report` specific to the current transfer. `EligibilityMatchesReport` checks that receiving a stale report leaves eligibility unchanged, even after a valid confirmation.
 
-Report unexpected results with the configuration, property and shortest useful [trace](../README.md#check-the-handoff).
+Report unexpected results with the configuration, property and shortest useful [trace](../docs/reference/verification.md#interpret-the-tlx-results).

@@ -22,6 +22,8 @@ If 42 arrives between revocation and installation of generation 8, it can still 
 
 The supervisor checks the session, resource and generation on the confirmation. A message about a gripper, a previous session or generation 7 cannot release the arm to B. If B already received a refusal, B needs a new request ID. Reusing the old ID returns the original answer.
 
+The pack confirms each retirement once. If that message is lost, asking again returns `wrong_generation`, and B stays blocked for the rest of the session. COSI has no recovery step for this yet.
+
 [Run the lost-confirmation example](researcher.md) to see why a record of retirement in an observer’s log cannot grant B control.
 
 ## What did the experiment prove?

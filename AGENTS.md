@@ -1,25 +1,33 @@
 # COSI
 
-State the allowed or forbidden handoff. Follow the [experiment runbook](docs/agent.md).
+COSI decides which agent may command a robot. B gets control only after the pack confirms that A's commands can no longer run.
 
-## Development
+## Pick your task
 
-- [Set up](README.md#check-the-handoff) with `pixi install --locked`.
-- Read [model rules](spec/AGENTS.md) before changing handoffs.
-- Keep decisions pure. Pass state, time and events explicitly. Keep I/O in the shell.
-- Distinguish authorization from execution and model results from physical measurements.
-- Default to zero comments. Use `no-comments` or [fallback rules](CONTRIBUTING.md#code-style).
+- **Run or inspect a study.** Follow the [agent runbook](docs/agent.md).
+- **Change code.** Follow the steps below.
+- **Change a handoff rule or `spec/`.** Read the [model rules](spec/AGENTS.md) first.
+- **Change `docs/site/`.** Read the [site rules](docs/site/AGENTS.md) first.
 
-## Verification
+## Change code
 
-- `pixi run --locked just quick` during edits.
-- `pixi run --locked just check` before handoff and in CI.
-- `pixi run --locked just full-matrix` for backend or camera changes (pytest only).
+1. State the handoff that must be allowed and the one that must be forbidden.
+2. Write the test and [see it fail](CONTRIBUTING.md#test-a-behavior-change-first) for the expected reason.
+3. Implement. Run `pixi run --locked just quick` as you edit.
+4. Update the [affected guides](CONTRIBUTING.md#documentation-ownership) and run any example you changed.
+5. Run `pixi run --locked just check`. Add `just full-matrix` for backend or camera changes and `just docs-check` for guide changes.
 
-## Review
+Done means those checks pass and you have reported anything untested. For setup, see [developer commands](docs/reference/verification.md#check-the-handoff).
 
-- Follow the [jj workflow](CONTRIBUTING.md). Preserve others’ edits.
-- One behavior per PR. [Test first](CONTRIBUTING.md#test-a-behavior-change-first).
-- [Update affected guides](CONTRIBUTING.md#documentation-ownership) alongside code. Verify changed examples. Skip unrelated `docs/site/`.
-- Require human approval for authority, timing guarantees, recovery or public contract changes.
-- Push, publish or merge only with user authorization.
+## Rules
+
+- Keep the kernel pure. Pass state, time and events in. Keep I/O in the shell.
+- Report authorization, execution and physical motion as separate facts. Label model results as model results.
+- Write code that needs [no comments](CONTRIBUTING.md#code-style).
+- Put one behavior in each PR. Follow [the publishing steps](CONTRIBUTING.md#publish-a-change) and preserve others' edits.
+- Use Git, or jj if the checkout has a `.jj/` directory. Use one client at a time.
+
+## Ask a human first
+
+- Before changing authority, timing guarantees, recovery or a public contract.
+- Before pushing, publishing or merging.
