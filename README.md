@@ -1,14 +1,22 @@
 # COSI
 
-COSI is a Python package for studying how agents share a robot. It records who had control, which commands were approved and what the executor reported.
+COSI is a Python package for studying how agents share a robot. It records who had control, which commands were approved and what the robot side reported.
 
-Suppose A has sent a command and B wants the arm. **B can take over only after the supervisor receives confirmation that A’s commands can no longer run.** If that report goes missing, B stays blocked. The [handoff tutorial](docs/researcher.md) shows how a single lost message changes the result.
+Suppose agent A has sent a command and agent B wants the arm. **B can take over only after COSI receives confirmation that A’s commands can no longer run.** If that message is lost, B stays blocked.
 
-[Documentation](https://jasgcode.github.io/cosi/) · [Getting started](docs/index.md) · [Architecture](docs/architecture.md) · [Contributing](CONTRIBUTING.md)
+## Try it
 
-## Run a Python experiment
+You need Python 3.14. You don't need a robot, a simulator, ROS or Rust.
 
-From this checkout, install the package in a Python 3.14 environment with `python -m pip install .`. The first example uses a scripted model of one joint. You can run it without ROS, Rust, a simulator or a robot.
+```sh
+git clone https://github.com/jasgcode/cosi.git
+cd cosi
+python3.14 -m venv .venv
+source .venv/bin/activate
+python -m pip install .
+```
+
+Then run this in Python:
 
 ```python
 from cosi.experiments import run
@@ -19,20 +27,23 @@ print(result["conditions"]["stay"]["mae_rad"])
 assert result["scored"] == 1
 ```
 
-Expect a new directory under `cosi-runs/` and a mean tracking error of `0.325` radians. The score compares the last commanded angle with a moving target. The model does not simulate joint physics.
+You should see a new folder under `cosi-runs/` and an average tracking error of `0.325` radians. This first example is a scripted model of one joint, with no physics.
 
-## Choose a workflow
+## Where to go next
 
-| Goal | Start here |
+| I want to… | Read |
 | --- | --- |
-| Compare two policies on the same task | [Python experiments](docs/python.md) |
-| Plan and verify a scripted run from an agent | [Agent CLI](docs/agent.md) |
-| Drive a simulated arm | [MuJoCo lockstep execution](packs/sim/README.md#lockstep-execution-in-mujoco) |
-| Read robot joints, cameras or benchmark observations | [Choose a pack](docs/reference/pack-design.md) |
-| Investigate a refusal or missing report | [Command lifecycle](docs/reference/command-lifecycle.md) |
+| See what one lost message does | [Compare two handoffs](docs/researcher.md) |
+| Understand the idea | [How handoffs work](docs/concepts.md) |
+| Test my own policy | [Compare policies in Python](docs/python.md) |
+| Use a simulator, camera or robot arm | [Choose a pack](docs/reference/pack-design.md) |
+| Change COSI | [Contributing](CONTRIBUTING.md) |
 
-The experiment runner uses Python or Rust mocks. MuJoCo runs through a separate pack. The physical UR7e and RealSense integrations are read-only. COSI provides no hard real-time guarantee.
+The same guides are on the [documentation site](https://jasgcode.github.io/cosi/).
 
-## Check the handoff
+**Coding agents:** start with [AGENTS.md](AGENTS.md).
 
-Contributors can [set up Pixi, Rust and TLX](docs/reference/verification.md#check-the-handoff) and run `pixi run --locked just check`. See the [verification guide](CONTRIBUTING.md#run-the-verification-suite) for when to use each level and the [implementation guide](docs/implementation-decision-tree.md) for design decisions.
+## What COSI doesn't do
+
+- It doesn't move a physical robot. The UR7e and RealSense packs only read data.
+- It doesn't guarantee hard real-time deadlines.

@@ -1,10 +1,10 @@
 # Run and verify a study as an agent
 
-Use `cosi agent` to run the [two handoffs](researcher.md) with built-in policies. The CLI runs scripted mocks only. Use the [Python API](python.md) for callbacks. To change COSI itself, follow [AGENTS.md](../AGENTS.md) and the [verification guide](../CONTRIBUTING.md#run-the-verification-suite).
+Use `cosi agent` to run the [two handoffs](researcher.md) with built-in policies. The CLI runs scripted mocks only. For your own policy function, use the [Python API](python.md). To change COSI itself, follow [AGENTS.md](../AGENTS.md).
 
-## Plan before launching
+## 1. Plan
 
-[Install COSI](index.md) and activate that environment. Use one writer per study. In Bash, create a fresh directory for the [matched handoff example](researcher.md).
+[Install COSI](index.md) and activate its environment. Use a fresh directory and one writer per study.
 
 ```bash
 study=$(mktemp -d) || exit 1
@@ -20,31 +20,42 @@ cosi agent plan - --out "$study" <<'JSON'
 JSON
 ```
 
-Check exit status zero and parse stdout as JSON. Require `version == 1` and `ok == true` after each command. Stop on errors, missing JSON or unexpected versions. Preserve stderr and report the failing step and `error` when present.
+After every command, require exit status 0 and JSON on stdout with `version == 1` and `ok == true`. Otherwise stop, keep stderr and report the failing step and its `error`.
 
-Save the plan’s `plan_id` and `directory`. For this example expect backend `python`, two planned episodes and only `drop_confirmation` in `vary`. Check the frozen `manifest.json` against the request before execution.
+**Done when** `manifest.json` matches the request and you have saved `plan_id` and `directory`. This example plans two episodes on the `python` backend and varies only `drop_confirmation`.
 
-## Run and inspect
+## 2. Run and summarize
 
-In the same shell, check each response before continuing.
+In the same shell, run the plan. The second command rereads the saved evidence without running anything.
 
 ```bash
 cosi agent run "$study"
 cosi agent summarize "$study"
 ```
 
-The second command reads existing evidence offline. Verify the two summaries agree. Report the plan ID, directory, planned and scored counts, termination counts, blocked handoffs, pair count and delta in radians. Expect two scored episodes, one blocked handoff and one matched pair with `lost-confirmed.delta_rad` equal to 0.5.
+**Done when** both summaries agree. This example gives two scored episodes, one blocked handoff and one matched pair with `lost-confirmed.delta_rad` equal to 0.5.
 
-After execution, save the `run_id` from `run.json` alongside the plan ID. If rescoring fails, stop and preserve the directory. A previous `results.jsonl` can still exist after a failed check. Never report that export as a freshly verified result.
+## 3. Report
 
-## Recover without overwriting evidence
+Include the plan ID, the `run_id` from `run.json`, the directory, planned and scored counts, termination counts, blocked handoffs, pair count and the difference in radians.
 
-- **Interrupted run.** Inspect `assignments.jsonl` and `episodes/`. Running the saved plan starts only assignments without attempt directories. Summarize to see incomplete attempts.
-- **Missing score.** Inspect `results.jsonl` for `termination`, `tracking_gap` and the affected episode ID. Keep unknown values distinct from zero.
-- **Retry.** Use [Python retry](reference/command-lifecycle.md#experiment-manifests) to preserve the original attempt. Changed settings require a fresh plan. Keep the run directory until the researcher has the artifacts.
+Keep the run directory until the researcher has the files.
 
-## Check an adapter separately
+## If something goes wrong
 
-For the [UR7e observation pack](../packs/ur7e/README.md), run `pixi run --locked just test tests/contracts/test_ur7e.py`. For [RealSense](../packs/realsense/README.md), run `pixi run --locked just test tests/realtime/test_realsense.py`.
+- **The run was interrupted.** Run the saved plan again. It starts only the assignments that have no attempt directory. Summarize to find incomplete attempts.
+- **A score is missing.** Look up the episode in `results.jsonl` and report its `termination` and `tracking_gap`. Report the score as unknown, never as zero.
+- **Summarizing fails.** Stop and keep the directory. An older `results.jsonl` may still be there, so don't report it as a fresh result.
+- **You need a retry.** Use [Python retry](reference/command-lifecycle.md#experiment-manifests), which keeps the original attempt. If a setting changed, make a new plan.
 
-For [simulated joint positions](../packs/sim/README.md), [MuJoCo lockstep execution](../packs/sim/README.md#lockstep-execution-in-mujoco) or [Embodied First Exam](../packs/efe/README.md), run `pixi run --locked just test tests/contracts/test_sim_packs.py tests/contracts/test_mujoco.py tests/contracts/test_efe.py`. These tests use doubles. Record the runtime, model and clock separately for live trials.
+## Check a pack
+
+These tests use stand-ins for the hardware and simulators. For a live trial, record the runtime, model and clock separately. Put `pixi run --locked just test` before the path.
+
+| Pack | Tests |
+| --- | --- |
+| [UR7e](../packs/ur7e/README.md) | `tests/contracts/test_ur7e.py` |
+| [RealSense](../packs/realsense/README.md) | `tests/realtime/test_realsense.py` |
+| [Simulated joints](../packs/sim/README.md) | `tests/contracts/test_sim_packs.py` |
+| [MuJoCo lockstep](../packs/sim/README.md#lockstep-execution-in-mujoco) | `tests/contracts/test_mujoco.py` |
+| [Embodied First Exam](../packs/efe/README.md) | `tests/contracts/test_efe.py` |
