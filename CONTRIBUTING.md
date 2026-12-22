@@ -9,7 +9,7 @@ Each pull request changes one behavior and includes its test and documentation. 
 3. **Make the change.** If the expectation turns out to be wrong, raise it for review before editing the test.
 4. **Run the checks again.** Put the original failure, the final result and any limits in the PR.
 
-If the behavior already works and you are only adding a test, break the code in a scratch copy and show that the test notices.
+If the behavior already works and you are only adding a test, break the code in a scratch copy and show that the test notices. The [fault-check steps](.agents/skills/fault-check/SKILL.md) show how.
 
 Good places to add a case:
 
@@ -40,6 +40,15 @@ The [command reference](docs/reference/verification.md#command-reference) lists 
 - Keep a comment only for a public API contract, an outside constraint, an issue or RFC link, a legal notice or a tool directive.
 - Suppress a lint rule only for a verified false positive or a style rule. Fix correctness and safety warnings.
 - Follow the import layers in [tach.toml](tach.toml): kernel, execution, supervisor, experiments. Each layer can import only the ones before it.
+
+## Agent skills
+
+Shared skills for coding agents live in [.agents/skills/](.agents/skills/). `.claude/skills` links to the same folder. Keep each skill short and usable with only what's in this repository.
+
+| Skill | Use it to |
+| --- | --- |
+| [no-comments](.agents/skills/no-comments/SKILL.md) | Remove comments the code should express itself. |
+| [fault-check](.agents/skills/fault-check/SKILL.md) | Show that a new test can fail. |
 
 ## Documentation ownership
 
