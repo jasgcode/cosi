@@ -6,6 +6,8 @@ Edit transitions and invariants in [Handoff.tla](Handoff.tla). Keep the [normal]
 
 Run `pixi run --locked just model`, then `pixi run --locked just controls`. Each control must produce TLX exit 12 and name the expected violation.
 
+Run `pixi run --locked just test tests/test_model_traces.py` to replay the control traces through the Python kernel. When you add or rename an action, map it in [that test](../tests/test_model_traces.py).
+
 - `NoOldWorkAfterGrant` fails with generation checking disabled.
 - `NoSuccessfulHandoff` fails when the pack rejects 42 and starts 43.
 - `NoLostReport` fails when a retirement report goes missing.

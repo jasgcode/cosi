@@ -63,6 +63,8 @@ The following six controls deliberately ask TLX to find a counterexample. A coun
 5. **Stale report.** TLX must find a path where the supervisor receives a report for 7, refuses B, receives confirmation for 8 and grants B’s fresh request. This is the fifth [shared case](../../tests/fixtures/handoff.json).
 6. **Watchdog expiry.** TLX can expire supervision while generation 8 is installed and 42 is still running. After expiry neither command can start and the pack cannot issue a fresh confirmation.
 
+The [trace test](../../tests/test_model_traces.py) replays these six counterexamples through the Python kernel and compares its owner and grant decisions with the model after every step. It covers the supervisor's rules. The pack's actions change only the model.
+
 To see the broken sequence, run the following from the repository root. The expected exit code is 12.
 
 ```sh
